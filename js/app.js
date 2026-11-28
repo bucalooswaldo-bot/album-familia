@@ -534,18 +534,30 @@ async function borrarSeleccion() {
 async function subirSueltas(files) {
   const fotos = files.filter((f) => !f.name.startsWith('.') && esImagen(f));
   if (!fotos.length) return aviso(files.some((f) => EXT_VIDEO.test(f.name)) ? 'Solo hay vídeos: de momento la app guarda fotos' : 'No se encontraron fotos');
-  const modo = fotos.length < 2 ? 'uno' : await ventana({
-    titulo: `¿Cómo organizo ${plural(fotos.length, 'foto', 'fotos')}?`,
-    html: '<p>Puedo crear los álbumes solo, según la fecha en que se hizo cada foto. Las que no tengan fecha irán a «Sin fecha».</p>',
-    acciones: [
-      { texto: 'Cancelar', valor: null },
-      { texto: 'Todas a un álbum', valor: 'uno' },
-      { texto: 'Un álbum por año', valor: 'anio' },
-      { texto: 'Un álbum por mes', clase: 'primario', valor: 'mes' },
-    ],
+  const { data: albs } = await sb.from('albums_resumen').select('id, nombre, num_fotos').order('nombre');
+  const lista = albs || [];
+  const n = plural(fotos.length, 'foto', 'fotos');
+  const r = await ventana({
+    titulo: `¿Dónde guardo ${fotos.length < 2 ? 'esta foto' : `estas ${n}`}?`,
+    html: `<label class="nota" for="nuevo-alb">En un álbum nuevo</label>
+      <div class="fila-nuevo"><input id="nuevo-alb" class="campo" maxlength="200" placeholder="Nombre del álbum" enterkeyhint="done"><button class="btn primario" data-crear>Crear</button></div>
+      ${lista.length ? `<p class="nota">O en uno que ya existe</p>
+      <ul class="lista-sel">${lista.map((x) => `<li class="clic" data-id="${x.id}"><span>${esc(x.nombre)}</span><small>${x.num_fotos}</small></li>`).join('')}</ul>` : ''}
+      ${fotos.length > 1 ? '<p class="nota-fecha">¿Son de fechas distintas? <button class="enlace" data-fecha="mes">Repartir por meses</button> · <button class="enlace" data-fecha="anio">por años</button></p>' : ''}`,
+    acciones: [{ texto: 'Cancelar', valor: null }],
+    alAbrir: (v, cerrar) => {
+      const inp = v.querySelector('#nuevo-alb');
+      const crear = () => { const t = inp.value.trim(); if (!t) { inp.focus(); return aviso('Escribe el nombre del álbum'); } cerrar({ nombre: t }); };
+      v.querySelector('[data-crear]').onclick = crear;
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') crear(); });
+      v.querySelectorAll('li[data-id]').forEach((li) => (li.onclick = () => cerrar({ id: li.dataset.id, nombre: li.querySelector('span').textContent })));
+      v.querySelectorAll('[data-fecha]').forEach((b) => (b.onclick = () => cerrar({ modo: b.dataset.fecha })));
+    },
   });
-  if (!modo) return;
-  if (modo !== 'uno') {
+  if (!r) return;
+  if (!r.modo) return prepararSubida([{ nombre: r.nombre, albumId: r.id || null, archivos: fotos }], true);
+  const modo = r.modo;
+  {
     const grupos = new Map();
     for (let i = 0; i < fotos.length; i++) {
       if (i % 25 === 0) aviso(`Leyendo fechas… ${i.toLocaleString('es-ES')} de ${fotos.length.toLocaleString('es-ES')}`, 60000);
@@ -559,10 +571,6 @@ async function subirSueltas(files) {
     $('#aviso').hidden = true;
     return prepararSubida([...grupos].sort(([a], [b]) => a.localeCompare(b)).map(([nombre, archivos]) => ({ nombre, albumId: null, archivos })));
   }
-  const id = await elegirAlbum(`¿A qué álbum van ${plural(fotos.length, 'esta foto', 'estas fotos')}?`);
-  if (!id) return;
-  const { data } = await sb.from('albums').select('nombre').eq('id', id).single();
-  prepararSubida([{ nombre: data?.nombre || 'Álbum', albumId: id, archivos: files }]);
 }
 
 async function elegirAlbum(titulo, excluir) {
@@ -971,7 +979,7 @@ function activarSoltar(destino) {
   };
 }
 
-async function prepararSubida(grupos) {
+async function prepararSubida(grupos, directo = false) {
   for (const g of grupos) {
     g.videos = g.archivos.filter((f) => EXT_VIDEO.test(f.name)).length;
     g.archivos = g.archivos.filter(esImagen);
@@ -987,6 +995,7 @@ async function prepararSubida(grupos) {
   for (const g of grupos) if (!g.albumId) g.albumId = porNombre.get(g.nombre.trim().toLowerCase()) || null;
 
   const sencillo = grupos.length === 1 && !!grupos[0].albumId;
+  if (directo && grupos.length === 1 && !totalVideos) return encolar(grupos.filter((g) => g.archivos.length));
   const ok = await ventana({
     titulo: sencillo ? `Añadir ${plural(totalFotos, 'foto', 'fotos')}` : `Subir ${plural(totalFotos, 'foto', 'fotos')}`,
     html: `${sencillo ? `<p>Se añadirán a «${esc(grupos[0].nombre)}».</p>` : `<p>Se crearán o completarán estos álbumes:</p>
@@ -1274,7 +1283,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=11');
+    const m = await import('./caras.js?v=12');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;

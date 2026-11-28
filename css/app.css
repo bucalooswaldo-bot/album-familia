@@ -273,3 +273,7 @@ img { display: block; }
 .album .hojear i { position: absolute; top: -2px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.3); transform: translateX(-50%); }
 .album .pista { position: absolute; left: 8px; right: 8px; top: 8px; font-size: .72rem; color: #fff; background: rgba(0,0,0,.55); border-radius: 8px; padding: 3px 8px; opacity: 0; transition: opacity .2s; text-align: center; }
 .album.hojeando .hojear, .album.hojeando .pista { opacity: 1; }
+.fila-nuevo { display: flex; gap: 8px; margin: 4px 0 14px; }
+.fila-nuevo .campo { flex: 1; min-width: 0; margin: 0; }
+.nota-fecha { font-size: .9rem; color: var(--texto-suave); margin: 12px 0 0; }
+.enlace { background: none; border: 0; padding: 0; font: inherit; color: var(--acento, #b5562f); text-decoration: underline; cursor: pointer; }
