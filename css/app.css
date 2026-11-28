@@ -247,3 +247,8 @@ img { display: block; }
 .cara.elegida .marca { display: grid; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--acento); color: #fff; place-items: center; font-size: 13px; }
 .cara.elegida .marca::after { content: "✓"; }
 .titulo-seccion small { font-weight: 400; }
+.vista-cara { position: fixed; z-index: 80; pointer-events: none; background: #000; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.35); padding: 4px; }
+.vista-cara .lienzo { position: relative; line-height: 0; }
+.vista-cara img { max-width: min(460px, 60vw); max-height: min(460px, 70vh); border-radius: 8px; }
+.vista-cara .recuadro { position: absolute; border: 3px solid #f5c518; border-radius: 6px; box-shadow: 0 0 0 9999px rgba(0,0,0,.25); }
+.vista-cara .lienzo { overflow: hidden; border-radius: 8px; }

@@ -236,6 +236,63 @@ export function crearCaras(ctx) {
     }
   }
 
+  // ---------- Vista previa al pasar el ratón: la foto entera con la cara recuadrada ----------
+  const infoCara = new Map();
+  function activarVistaPrevia(raiz) {
+    if (!matchMedia('(hover: hover)').matches) return;
+    let panel = document.getElementById('vista-cara');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'vista-cara';
+      panel.className = 'vista-cara';
+      panel.hidden = true;
+      panel.innerHTML = '<div class="lienzo"><img alt=""><span class="recuadro"></span></div>';
+      document.body.appendChild(panel);
+    }
+    let actual = null, temporizador = null, ultimo = null;
+    const colocar = (e) => {
+      const r = panel.getBoundingClientRect();
+      let x = e.clientX + 18, y = e.clientY + 18;
+      if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 18;
+      if (y + r.height > innerHeight - 8) y = Math.max(8, innerHeight - r.height - 8);
+      panel.style.left = Math.max(8, x) + 'px';
+      panel.style.top = y + 'px';
+    };
+    raiz.addEventListener('mouseover', (e) => {
+      const b = e.target.closest('.cara');
+      if (!b || b === actual) return;
+      actual = b;
+      clearTimeout(temporizador);
+      temporizador = setTimeout(async () => {
+        const id = b.dataset.id;
+        try {
+          if (!infoCara.has(id)) {
+            const { data } = await sb.from('caras').select('x, y, w, h, foto:fotos(ruta_media)').eq('id', id).single();
+            infoCara.set(id, data);
+          }
+          const d = infoCara.get(id);
+          if (actual !== b || !d?.foto) return;
+          const urls = await urlsFirmadas([d.foto.ruta_media]);
+          const img = panel.querySelector('img');
+          const rec = panel.querySelector('.recuadro');
+          img.onload = () => {
+            if (actual !== b) return;
+            Object.assign(rec.style, { left: d.x * 100 + '%', top: d.y * 100 + '%', width: d.w * 100 + '%', height: d.h * 100 + '%' });
+            panel.hidden = false;
+            if (ultimo) colocar(ultimo);
+          };
+          img.src = urls[d.foto.ruta_media];
+        } catch { /* sin vista previa */ }
+      }, 250);
+    });
+    raiz.addEventListener('mousemove', (e) => { ultimo = e; if (actual && !panel.hidden) colocar(e); });
+    raiz.addEventListener('mouseout', (e) => {
+      const b = e.target.closest('.cara');
+      if (b && !b.contains(e.relatedTarget)) { actual = null; clearTimeout(temporizador); panel.hidden = true; }
+    });
+    window.addEventListener('hashchange', () => { panel.hidden = true; }, { once: true });
+  }
+
   // ---------- Pantalla Caras ----------
   async function pintarCaras() {
     app.innerHTML = `
@@ -308,6 +365,7 @@ export function crearCaras(ctx) {
         <div class="caras" id="sueltas">${sueltas.map((c) => htmlCara(c)).join('')}</div>` : ''}
       ${!caras.length && !pendientes ? '<div class="vacio"><h2>No hay caras todavía</h2><p>Sube fotos y pulsa «Buscar caras».</p></div>' : ''}`;
     ponerImagenes(cont);
+    activarVistaPrevia(cont);
 
     $('#analizar')?.addEventListener('click', () => analizarPendientes(pendientes));
 
