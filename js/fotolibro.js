@@ -19,7 +19,23 @@ const FUENTES = [
   ['Nunito', 'nunito-latin-400-normal.woff2', { weight: '400' }],
   ['Nunito', 'nunito-latin-700-normal.woff2', { weight: '700' }],
   ['Amatic SC', 'amatic-sc-latin-700-normal.woff2', { weight: '700' }],
+  ['Caveat', 'caveat-latin-700-normal.woff2', { weight: '700' }],
+  ['Pacifico', 'pacifico-latin-400-normal.woff2', { weight: '400' }],
+  ['Great Vibes', 'great-vibes-latin-400-normal.woff2', { weight: '400' }],
 ];
+// Letras para los textos libres
+const LETRAS = {
+  manuscrita: { nombre: 'Manuscrita', f: ['Dancing Script', '600', ''] },
+  boda: { nombre: 'Caligrafía', f: ['Great Vibes', '400', ''] },
+  nota: { nombre: 'A mano', f: ['Caveat', '700', ''] },
+  retro: { nombre: 'Retro', f: ['Pacifico', '400', ''] },
+  elegante: { nombre: 'Elegante', f: ['Playfair Display', '400', 'italic'] },
+  clasica: { nombre: 'Clásica', f: ['Playfair Display', '700', ''] },
+  divertida: { nombre: 'Divertida', f: ['Amatic SC', '700', ''] },
+  moderna: { nombre: 'Moderna', f: ['Nunito', '700', ''] },
+  sencilla: { nombre: 'Sencilla', f: ['Nunito', '400', ''] },
+};
+const FONDOS_TEXTO = { nada: 'Sin fondo', sombra: 'Sombra', etiqueta: 'Etiqueta', cinta: 'Cinta' };
 let fuentesListas = null;
 function cargarFuentes() {
   fuentesListas ||= Promise.all(FUENTES.map(async ([fam, arch, d]) => {
@@ -189,7 +205,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=14'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=15'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
@@ -226,9 +242,9 @@ export function crearFotolibro(ctx) {
   // ---------- Dibujo de una página (en milímetros; vale para la vista previa y para imprimir) ----------
   function fuente(f, tam) { return `${f[2] || 'normal'} ${f[1]} ${tam}px "${f[0]}", Georgia, serif`; }
 
-  function cubrir(g, img, x, y, w, h, foco = [0.5, 0.5]) {
+  function cubrir(g, img, x, y, w, h, foco = [0.5, 0.5], zoom = 1) {
     const iw = img.width, ih = img.height;
-    const esc_ = Math.max(w / iw, h / ih);
+    const esc_ = Math.max(w / iw, h / ih) * Math.max(1, zoom);
     const sw = w / esc_, sh = h / esc_;
     const sx = Math.min(iw - sw, Math.max(0, foco[0] * iw - sw / 2));
     const sy = Math.min(ih - sh, Math.max(0, foco[1] * ih - sh / 2));
@@ -306,7 +322,8 @@ export function crearFotolibro(ctx) {
   }
 
   // imgs: (fotoId) => ImageBitmap (mini o alta calidad);  imgMini: (fotoId) => ImageBitmap pequeña para difuminar
-  function dibujarPagina(g, libro, pag, px, imgs, imgMini, { sangrado = libro.formato.sangrado } = {}) {
+  // marcos: si se pasa un array, se apuntan ahí los huecos de fotos y textos (en mm) para poder tocarlos
+  function dibujarPagina(g, libro, pag, px, imgs, imgMini, { sangrado = libro.formato.sangrado, marcos = null } = {}) {
     const t = TEMAS[libro.tema];
     const W = libro.formato.ancho, H = libro.formato.alto, s = sangrado;
     g.setTransform(px, 0, 0, px, 0, 0);
@@ -316,7 +333,12 @@ export function crearFotolibro(ctx) {
     const tinta = css(t.tinta);
     const acento = tono(fd.color, 0.55, 0.32);
     const lado = Math.min(W, H);
-    const foco = (id) => libro.fotos[id]?.foco || [0.5, 0.45];
+    const foco = (id) => pag.recortes?.[id]?.foco || libro.fotos[id]?.foco || [0.5, 0.45];
+    // pone una foto recortada en su hueco con el encuadre y el zoom elegidos
+    const pon = (id, img, x, y, w, h) => {
+      if (img) cubrir(g, img, x, y, w, h, foco(id), pag.recortes?.[id]?.zoom || 1);
+      marcos?.push({ tipo: 'foto', id, x, y, w, h });
+    };
 
     // Fondo
     const pintarFondo = (tipo) => {
@@ -337,7 +359,7 @@ export function crearFotolibro(ctx) {
         g.fillStyle = '#fff'; g.fillRect(x, y, w, h); g.restore();
         x += b; y += b; w -= 2 * b; h -= 2 * b;
       }
-      if (img) cubrir(g, img, x, y, w, h, foco(id));
+      if (img) pon(id, img, x, y, w, h);
       else { g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(x, y, w, h); }
       if (marco === 'fino') { g.strokeStyle = css(t.oro || acento, 0.9); g.lineWidth = 0.3; g.strokeRect(x - 0.9, y - 0.9, w + 1.8, h + 1.8); }
     };
@@ -348,7 +370,7 @@ export function crearFotolibro(ctx) {
       const tam = lado * 0.085 * t.escTitulo;
       if ((pag.disenio ?? 0) === 1 || (pag.disenio == null && t.portada === 'sangre')) {
         // foto a sangre con el título sobre una franja
-        if (pag.fotos[0]) { const img = imgs(pag.fotos[0]); if (img) cubrir(g, img, -s, -s, W + 2 * s, H + 2 * s, foco(pag.fotos[0])); }
+        if (pag.fotos[0]) { const img = imgs(pag.fotos[0]); pon(pag.fotos[0], img, -s, -s, W + 2 * s, H + 2 * s); }
         const gr = g.createLinearGradient(0, H * 0.5, 0, H + s);
         gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.62)');
         g.fillStyle = gr; g.fillRect(-s, H * 0.5, W + 2 * s, H * 0.5 + s);
@@ -380,8 +402,8 @@ export function crearFotolibro(ctx) {
         const vertical = H > W * 1.1;
         if (pag.fotos[0]) {
           const img = imgs(pag.fotos[0]);
-          if (vertical) { if (img) cubrir(g, img, -s, -s, W + 2 * s, H * 0.55 + s, foco(pag.fotos[0])); }
-          else if (img) cubrir(g, img, -s, -s, W * 0.55 + s, H + 2 * s, foco(pag.fotos[0]));
+          if (vertical) pon(pag.fotos[0], img, -s, -s, W + 2 * s, H * 0.55 + s);
+          else pon(pag.fotos[0], img, -s, -s, W * 0.55 + s, H + 2 * s);
         }
         const zx = vertical ? 0 : W * 0.55, zy = vertical ? H * 0.55 : 0, zw = vertical ? W : W * 0.45, zh = vertical ? H * 0.45 : H;
         if (t.deco === 'numero' && pag.numero) { g.font = fuente(['Nunito', '700', ''], Math.min(zw, zh) * 0.7); g.fillStyle = css(tono(fd.color, 0.5, 0.84)); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(pag.numero, zx + zw / 2, zy + zh / 2); }
@@ -406,7 +428,7 @@ export function crearFotolibro(ctx) {
       const dis = disenioDe(ids.length, pag.disenio);
       if (dis === 'sangre') {
         const img = imgs(ids[0]);
-        if (img) cubrir(g, img, -s, -s, W + 2 * s, H + 2 * s, foco(ids[0]));
+        pon(ids[0], img, -s, -s, W + 2 * s, H + 2 * s);
         if (pie) {
           const gr = g.createLinearGradient(0, H * 0.78, 0, H + s);
           gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.5)');
@@ -423,7 +445,41 @@ export function crearFotolibro(ctx) {
         if (pie) escribir(g, pie, W / 2, H - mAbajo * 0.55, W - 2 * m, mAbajo * 0.5, t.fPie, lado * 0.024, fd.tipo === 'paisaje' ? tinta : css(acento));
       }
     }
+    (pag.textos || []).forEach((tx, k) => dibujarTexto(g, tx, W, H, lado, px, marcos, k, { tinta: t.tinta, oro: t.oro || acento, color: fd.color }));
     g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // Texto libre: posición relativa (0–1) del centro, tamaño relativo al lado de la página, giro en grados
+  function dibujarTexto(g, tx, W, H, lado, px, marcos, k, cols) {
+    const f = (LETRAS[tx.letra] || LETRAS.manuscrita).f;
+    const tam = (tx.tam || 0.07) * lado;
+    const texto = tx.texto || '';
+    g.save();
+    g.translate(tx.x * W, tx.y * H);
+    g.rotate(((tx.giro || 0) * Math.PI) / 180);
+    g.font = fuente(f, tam);
+    const ls = String(texto).split('\n');
+    const anchoT = Math.max(tam * 0.6, ...ls.map((l) => g.measureText(l).width));
+    const inter = tam * 1.15, altoT = ls.length * inter;
+    const color = tx.color || css(cols.tinta);
+    const pad = tam * 0.35;
+    const caja = { w: anchoT + 2 * pad, h: altoT + pad * 1.2 };
+    if (tx.fondo === 'etiqueta') {
+      g.save(); g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = 1.5 * px; g.shadowOffsetY = 0.4 * px;
+      g.fillStyle = tx.colorFondo || 'rgba(255,255,255,.88)';
+      g.beginPath(); if (g.roundRect) g.roundRect(-caja.w / 2, -caja.h / 2, caja.w, caja.h, tam * 0.25); else g.rect(-caja.w / 2, -caja.h / 2, caja.w, caja.h); g.fill(); g.restore();
+    } else if (tx.fondo === 'cinta') {
+      g.fillStyle = tx.colorFondo || css(tono(cols.color, 0.5, 0.78), 0.85);
+      const cw = caja.w + tam * 0.6;
+      g.beginPath();
+      g.moveTo(-cw / 2, -caja.h / 2); g.lineTo(cw / 2, -caja.h / 2); g.lineTo(cw / 2 - tam * 0.2, 0); g.lineTo(cw / 2, caja.h / 2);
+      g.lineTo(-cw / 2, caja.h / 2); g.lineTo(-cw / 2 + tam * 0.2, 0); g.closePath(); g.fill();
+    }
+    if (tx.fondo === 'sombra') { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = tam * 0.25 * px; g.shadowOffsetY = tam * 0.04 * px; }
+    g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+    ls.forEach((l, i) => g.fillText(l, 0, (i - (ls.length - 1) / 2) * inter));
+    g.restore();
+    marcos?.push({ tipo: 'texto', k, cx: tx.x * W, cy: tx.y * H, w: caja.w, h: caja.h, giro: tx.giro || 0 });
   }
 
   function disenioDe(n, k) {
@@ -1147,8 +1203,11 @@ export function crearFotolibro(ctx) {
       const muestras = [...new Set(p.fotos.map((id) => libro.fotos[id]?.pal).filter(Boolean).map((c) => c.join(',')))].slice(0, 5);
       const maxFotos = p.tipo === 'fotos' ? 4 : 1;
       return `<div class="editor-pagina">
-        <div class="ed-vista" style="--asp:${asp}"><canvas id="e-lienzo"></canvas></div>
+        <div><div class="ed-vista" style="--asp:${asp}"><canvas id="e-lienzo"></canvas><div class="sel-caja" id="e-caja" hidden></div></div>
+          <p class="nota ed-pista">Arrastra una foto para encuadrarla. Toca un texto para cambiarlo o arrástralo para moverlo.</p></div>
         <div class="ed-controles">
+          <div id="e-sel"></div>
+          <button class="btn ancho" id="e-nuevo-texto">✏️ Añadir un texto</button>
           ${p.tipo !== 'texto' || p.rol === 'fin' ? `<button class="btn ancho" id="e-disenio">🔀 Otro diseño</button>` : ''}
           <label class="nota">Fondo</label>
           <div class="fila-botones">
@@ -1171,26 +1230,177 @@ export function crearFotolibro(ctx) {
         </div></div>`;
     };
     let velo = null;
-    const refrescar = (todo = false) => {
+    let sel = null; // { tipo: 'foto', id } | { tipo: 'texto', k }
+    let marcos = [];
+    const W = libro.formato.ancho, H = libro.formato.alto, lado = Math.min(W, H);
+    const dibujarSolo = () => {
       const p = pag();
       const lz = velo.querySelector('#e-lienzo');
-      const px = Math.min(5, ((lz.clientWidth || 360) * (devicePixelRatio || 1)) / libro.formato.ancho);
-      lz.width = Math.round(libro.formato.ancho * px); lz.height = Math.round(libro.formato.alto * px);
-      dibujarPagina(lz.getContext('2d'), libro, p, px, getMini, getMini, { sangrado: 0 });
+      const px = Math.min(5, ((lz.clientWidth || 360) * (devicePixelRatio || 1)) / W);
+      lz.width = Math.round(W * px); lz.height = Math.round(H * px);
+      marcos = [];
+      dibujarPagina(lz.getContext('2d'), libro, p, px, getMini, getMini, { sangrado: 0, marcos });
+      ponerCaja();
+    };
+    const refrescar = (todo = false) => {
+      dibujarSolo();
       guardar();
       if (todo) pintarPliegos(); else repintarHoja(i);
+    };
+    // recuadro de lo seleccionado, encima de la vista previa
+    const ponerCaja = () => {
+      const caja = velo.querySelector('#e-caja');
+      const m = sel && marcos.find((x) => x.tipo === sel.tipo && (sel.tipo === 'foto' ? x.id === sel.id : x.k === sel.k));
+      if (!m) { caja.hidden = true; return; }
+      caja.hidden = false;
+      const x0 = sel.tipo === 'foto' ? Math.max(0, m.x) : m.cx - m.w / 2, y0 = sel.tipo === 'foto' ? Math.max(0, m.y) : m.cy - m.h / 2;
+      const w = sel.tipo === 'foto' ? Math.min(W, m.x + m.w) - x0 : m.w, h = sel.tipo === 'foto' ? Math.min(H, m.y + m.h) - y0 : m.h;
+      Object.assign(caja.style, { left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%`, transform: sel.tipo === 'texto' ? `rotate(${m.giro}deg)` : '' });
+      caja.classList.toggle('es-texto', sel.tipo === 'texto');
+    };
+    const tocar = (mx, my) => {
+      for (let j = marcos.length - 1; j >= 0; j--) {
+        const m = marcos[j];
+        if (m.tipo !== 'texto') continue;
+        const a = (-m.giro * Math.PI) / 180, dx = mx - m.cx, dy = my - m.cy;
+        const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+        if (Math.abs(lx) <= m.w / 2 + 2 && Math.abs(ly) <= m.h / 2 + 2) return { tipo: 'texto', k: m.k };
+      }
+      for (let j = marcos.length - 1; j >= 0; j--) {
+        const m = marcos[j];
+        if (m.tipo === 'foto' && mx >= m.x && mx <= m.x + m.w && my >= m.y && my <= m.y + m.h) return { tipo: 'foto', id: m.id };
+      }
+      return null;
+    };
+    const recorte = (id) => {
+      const p = pag();
+      p.recortes ||= {};
+      p.recortes[id] ||= { foco: [...(libro.fotos[id]?.foco || [0.5, 0.45])], zoom: 1 };
+      return p.recortes[id];
+    };
+    // qué parte de la foto se ve en su hueco (para mover el encuadre de forma natural)
+    const visible = (id) => {
+      const m = marcos.find((x) => x.tipo === 'foto' && x.id === id), img = getMini(id);
+      if (!m || !img) return null;
+      const z = pag().recortes?.[id]?.zoom || 1;
+      const e = Math.max(m.w / img.width, m.h / img.height) * z;
+      return { m, fx: m.w / (e * img.width), fy: m.h / (e * img.height) };
+    };
+    const limitar = (v, frac) => (frac >= 1 ? 0.5 : Math.min(1 - frac / 2, Math.max(frac / 2, v)));
+    const colores = (p) => {
+      const fd = fondoDe(libro, p);
+      return [...new Set(['#ffffff', css(t.tinta), '#1f1f1f', t.oro ? css(t.oro) : '#b08d57', css(tono(fd.color, 0.6, 0.35)), css(tono(fd.color, 0.7, 0.55)), '#c0392b', '#e98aa6', '#2f6fb0'])];
+    };
+    const pintarSel = () => {
+      const p = pag(), cont = velo.querySelector('#e-sel');
+      if (!sel) { cont.innerHTML = ''; return; }
+      if (sel.tipo === 'foto') {
+        const r = p.recortes?.[sel.id];
+        cont.innerHTML = `<div class="panel-sel"><b>Foto seleccionada</b>
+          <label class="nota">Acercar</label><input type="range" id="s-zoom" min="1" max="3" step="0.02" value="${r?.zoom || 1}">
+          <p class="nota" style="margin:4px 0 8px">Arrastra la foto en la página para moverla dentro de su hueco.</p>
+          <div class="fila-botones"><button class="btn peq" id="s-reset">Encuadre automático</button><button class="btn peq" id="s-nada">Hecho</button></div></div>`;
+        const z = cont.querySelector('#s-zoom');
+        z.oninput = () => { const rc = recorte(sel.id); rc.zoom = +z.value; const v = visible(sel.id); if (v) { rc.foco[0] = limitar(rc.foco[0], v.fx); rc.foco[1] = limitar(rc.foco[1], v.fy); } dibujarSolo(); };
+        z.onchange = () => refrescar();
+        cont.querySelector('#s-reset').onclick = () => { if (p.recortes) delete p.recortes[sel.id]; pintarSel(); refrescar(); };
+        cont.querySelector('#s-nada').onclick = () => { sel = null; pintarSel(); ponerCaja(); };
+        return;
+      }
+      const tx = p.textos[sel.k];
+      cont.innerHTML = `<div class="panel-sel"><b>Texto</b>
+        <textarea class="campo area" id="s-texto" rows="2" maxlength="300">${esc(tx.texto)}</textarea>
+        <label class="nota">Letra</label>
+        <div class="letras">${Object.entries(LETRAS).map(([k, l]) => `<button class="letra ${k === tx.letra ? 'activo' : ''}" data-letra="${k}" style="font:${l.f[2] || 'normal'} ${l.f[1]} 19px '${l.f[0]}'">${esc(l.nombre)}</button>`).join('')}</div>
+        <label class="nota">Tamaño</label><input type="range" id="s-tam" min="0.025" max="0.22" step="0.002" value="${tx.tam}">
+        <label class="nota">Color</label>
+        <div class="muestras">${colores(p).map((c) => `<button class="muestra ${c === tx.color ? 'activa' : ''}" data-tcolor="${c}" style="background:${c}" aria-label="Color"></button>`).join('')}<input type="color" id="s-color" value="${/^#/.test(tx.color || '') ? tx.color : '#333333'}" aria-label="Otro color"></div>
+        <label class="nota">Adorno</label>
+        <div class="fila-botones">${Object.entries(FONDOS_TEXTO).map(([k, v]) => `<button class="btn peq ${(tx.fondo || 'nada') === k ? 'activo' : ''}" data-tfondo="${k}">${v}</button>`).join('')}</div>
+        <label class="nota">Girar</label><input type="range" id="s-giro" min="-35" max="35" step="1" value="${tx.giro || 0}">
+        <div class="fila-botones" style="margin-top:10px"><button class="btn peq" id="s-centrar">Centrar</button><button class="btn peq" id="s-copiar">Duplicar</button><button class="btn peq peligro" id="s-borrar">Borrar texto</button><button class="btn peq" id="s-nada">Hecho</button></div></div>`;
+      const q = (x) => cont.querySelector(x);
+      q('#s-texto').oninput = (e) => { tx.texto = e.target.value; refrescar(); };
+      cont.querySelectorAll('[data-letra]').forEach((b) => (b.onclick = () => { tx.letra = b.dataset.letra; cont.querySelectorAll('[data-letra]').forEach((x) => x.classList.toggle('activo', x === b)); refrescar(); }));
+      q('#s-tam').oninput = (e) => { tx.tam = +e.target.value; dibujarSolo(); };
+      q('#s-tam').onchange = () => refrescar();
+      cont.querySelectorAll('[data-tcolor]').forEach((b) => (b.onclick = () => { tx.color = b.dataset.tcolor; cont.querySelectorAll('[data-tcolor]').forEach((x) => x.classList.toggle('activa', x === b)); refrescar(); }));
+      q('#s-color').oninput = (e) => { tx.color = e.target.value; dibujarSolo(); };
+      q('#s-color').onchange = () => refrescar();
+      cont.querySelectorAll('[data-tfondo]').forEach((b) => (b.onclick = () => { tx.fondo = b.dataset.tfondo; cont.querySelectorAll('[data-tfondo]').forEach((x) => x.classList.toggle('activo', x === b)); refrescar(); }));
+      q('#s-giro').oninput = (e) => { tx.giro = +e.target.value; dibujarSolo(); };
+      q('#s-giro').onchange = () => refrescar();
+      q('#s-centrar').onclick = () => { tx.x = 0.5; refrescar(); };
+      q('#s-copiar').onclick = () => { p.textos.push({ ...tx, y: Math.min(0.95, tx.y + 0.08) }); sel = { tipo: 'texto', k: p.textos.length - 1 }; pintarSel(); refrescar(); };
+      q('#s-borrar').onclick = () => { p.textos.splice(sel.k, 1); sel = null; pintarSel(); refrescar(); };
+      q('#s-nada').onclick = () => { sel = null; pintarSel(); ponerCaja(); };
+    };
+    const activarVista = () => {
+      const vista = velo.querySelector('.ed-vista');
+      let arrastre = null, pendiente = false;
+      const aMm = (e) => { const r = vista.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
+      vista.onpointerdown = (e) => {
+        const [mx, my] = aMm(e);
+        const t_ = tocar(mx, my);
+        const cambia = JSON.stringify(t_) !== JSON.stringify(sel);
+        sel = t_;
+        if (cambia) pintarSel();
+        ponerCaja();
+        if (!sel) return;
+        e.preventDefault();
+        vista.setPointerCapture(e.pointerId);
+        const p = pag();
+        if (sel.tipo === 'foto') { const rc = recorte(sel.id); arrastre = { mx, my, f: [...rc.foco], v: visible(sel.id), movido: false }; }
+        else { const tx = p.textos[sel.k]; arrastre = { mx, my, x: tx.x, y: tx.y, movido: false }; }
+      };
+      vista.onpointermove = (e) => {
+        if (!arrastre) return;
+        const [mx, my] = aMm(e), dx = mx - arrastre.mx, dy = my - arrastre.my;
+        if (Math.abs(dx) + Math.abs(dy) > 0.5) arrastre.movido = true;
+        const p = pag();
+        if (sel.tipo === 'foto' && arrastre.v) {
+          const rc = recorte(sel.id), v = arrastre.v;
+          rc.foco = [limitar(arrastre.f[0] - (dx / v.m.w) * v.fx, v.fx), limitar(arrastre.f[1] - (dy / v.m.h) * v.fy, v.fy)];
+        } else if (sel.tipo === 'texto') {
+          const tx = p.textos[sel.k];
+          tx.x = Math.min(1, Math.max(0, arrastre.x + dx / W)); tx.y = Math.min(1, Math.max(0, arrastre.y + dy / H));
+        }
+        if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; dibujarSolo(); }); }
+      };
+      vista.onpointerup = vista.onpointercancel = () => { if (arrastre?.movido) refrescar(); arrastre = null; };
+      vista.onwheel = (e) => {
+        if (sel?.tipo !== 'foto') return;
+        e.preventDefault();
+        const rc = recorte(sel.id);
+        rc.zoom = Math.min(3, Math.max(1, (rc.zoom || 1) * (e.deltaY < 0 ? 1.06 : 1 / 1.06)));
+        const v = visible(sel.id); if (v) { rc.foco[0] = limitar(rc.foco[0], v.fx); rc.foco[1] = limitar(rc.foco[1], v.fy); }
+        const z = velo.querySelector('#s-zoom'); if (z) z.value = rc.zoom;
+        dibujarSolo(); clearTimeout(vista.tGuardar); vista.tGuardar = setTimeout(() => refrescar(), 400);
+      };
     };
     const montar = () => {
       velo.querySelector('.ventana').innerHTML = `<h2>${esc(nombrePagina(libro, i))}</h2>${html()}<div class="acciones"><button class="btn primario" id="e-listo">Listo</button></div>`;
       const imgs = [...velo.querySelectorAll('.fotos-pagina img[data-ruta]')];
       urlsFirmadas(imgs.map((x) => x.dataset.ruta)).then((u) => imgs.forEach((x) => (x.src = u[x.dataset.ruta]))).catch(() => {});
       enlazar();
+      activarVista();
       refrescar();
+      pintarSel();
     };
     const enlazar = () => {
       const p = pag();
       const q = (s) => velo.querySelector(s);
       q('#e-listo').onclick = () => cerrarEd();
+      q('#e-nuevo-texto').onclick = () => {
+        p.textos ||= [];
+        const fd = fondoDe(libro, p);
+        const sobreFoto = p.tipo === 'fotos' && disenioDe(p.fotos.length, p.disenio) === 'sangre';
+        p.textos.push({ texto: 'Escribe aquí', x: 0.5, y: p.tipo === 'fotos' ? 0.88 : 0.5, tam: 0.075, letra: 'manuscrita', color: sobreFoto ? '#ffffff' : css(tono(fd.color, 0.6, 0.3)), fondo: sobreFoto ? 'sombra' : 'nada', giro: 0 });
+        sel = { tipo: 'texto', k: p.textos.length - 1 };
+        refrescar(); pintarSel();
+        const ta = velo.querySelector('#s-texto'); ta?.focus(); ta?.select();
+        velo.querySelector('#e-sel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      };
       q('#e-disenio') && (q('#e-disenio').onclick = () => {
         const n = p.tipo === 'fotos' ? DISENIOS[Math.min(4, p.fotos.length)].length : 2;
         const actual = p.disenio ?? (p.tipo === 'portada' ? (t.portada === 'sangre' ? 1 : 0) : p.tipo === 'capitulo' ? (libro.ambiente === 'paisaje' ? 0 : 1) : 0);
