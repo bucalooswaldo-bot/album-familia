@@ -529,5 +529,104 @@ export function crearCaras(ctx) {
     return [...new Map((data || []).map((d) => d.persona).filter(Boolean).map((p) => [p.id, p])).values()];
   }
 
-  return { pintarCaras, pintarPersona, personasEnFoto };
+  // ---------- Caras dentro del visor de un álbum ----------
+  let muestras = null; // persona_id -> { nombre, ds: [huellas confirmadas] }
+  async function cargarMuestras() {
+    if (muestras) return muestras;
+    const m = new Map();
+    const { data: ps } = await sb.from('personas').select('id, nombre');
+    (ps || []).forEach((p) => m.set(p.id, { nombre: p.nombre, ds: [] }));
+    for (let desde = 0; ; desde += 1000) {
+      const { data, error } = await sb.from('caras').select('persona_id, descriptor')
+        .eq('confirmada', true).not('persona_id', 'is', null).range(desde, desde + 999);
+      if (error) break;
+      for (const c of data) {
+        const e = m.get(c.persona_id);
+        if (!e) continue;
+        if (e.ds.length < MAX_MUESTRA) e.ds.push(deTexto(c.descriptor));
+        else e.ds[Math.floor(Math.random() * MAX_MUESTRA)] = deTexto(c.descriptor);
+      }
+      if (data.length < 1000) break;
+    }
+    muestras = m;
+    return m;
+  }
+
+  async function carasDeFoto(foto, alAvisar) {
+    if (!foto.caras_analizadas) {
+      const { data: f } = await sb.from('fotos').select('caras_analizadas').eq('id', foto.id).single();
+      if (!f?.caras_analizadas) {
+        alAvisar?.('Buscando caras en esta foto…');
+        const api = await cargarModelos(alAvisar);
+        await analizarFoto(api, foto);
+      }
+      foto.caras_analizadas = true;
+    }
+    const { data, error } = await sb.from('caras')
+      .select('id, x, y, w, h, persona_id, confirmada, descartada, no_es, descriptor, persona:personas(id, nombre)')
+      .eq('foto_id', foto.id);
+    if (error) throw error;
+    const m = await cargarMuestras();
+    for (const c of data) {
+      c.d = deTexto(c.descriptor); delete c.descriptor;
+      if (c.persona_id || c.descartada) continue;
+      let mejor = null, dmin = UMBRAL_SUGERENCIA;
+      for (const [pid, e] of m) {
+        if (c.no_es?.includes(pid)) continue;
+        for (const d of e.ds) { const x = distancia(c.d, d); if (x < dmin) { dmin = x; mejor = pid; } }
+      }
+      if (mejor) c.sugerida = { id: mejor, nombre: m.get(mejor).nombre };
+    }
+    return data.filter((c) => !c.descartada);
+  }
+
+  // Devuelve true si se cambió algo
+  async function editarCara(c, recorte) {
+    const { data: personas } = await sb.from('personas').select('id, nombre').order('nombre');
+    const actual = c.persona?.nombre;
+    const r = await ventana({
+      titulo: actual ? `Es ${actual}` : '¿Quién es?',
+      html: `${recorte ? `<img class="cara-grande" src="${recorte}" alt="">` : ''}
+        ${c.sugerida && !actual ? `<button class="btn primario ancho" data-sug>Sí, es ${esc(c.sugerida.nombre)}</button>` : ''}
+        <label class="nota" for="np">${actual ? 'Cambiar por un nombre nuevo' : 'Nombre nuevo'}</label>
+        <input id="np" class="campo" maxlength="100" placeholder="Por ejemplo: Pablo">
+        ${(personas || []).length ? `<p class="nota">o elige quién es:</p><ul class="lista-sel">${personas.map((p) => `<li class="clic" data-id="${p.id}"><span>${esc(p.nombre)}</span>${p.id === c.persona_id ? '<small>✓</small>' : ''}</li>`).join('')}</ul>` : ''}`,
+      acciones: [
+        { texto: 'No es una cara / ignorar', clase: 'peligro', valor: { ignorar: true } },
+        ...(actual ? [{ texto: `No es ${actual}`, valor: { quitar: true } }] : []),
+        { texto: 'Cancelar', valor: null },
+        { texto: 'Guardar', clase: 'primario', valor: (v) => ({ nuevo: v.querySelector('#np').value.trim() }) },
+      ],
+      alAbrir: (v, cerrar) => {
+        v.querySelectorAll('li[data-id]').forEach((li) => (li.onclick = () => cerrar({ id: li.dataset.id })));
+        v.querySelector('[data-sug]')?.addEventListener('click', () => cerrar({ id: c.sugerida.id }));
+        v.querySelector('#np').addEventListener('keydown', (e) => { if (e.key === 'Enter') cerrar({ nuevo: e.target.value.trim() }); });
+      },
+    });
+    if (!r) return false;
+    try {
+      if (r.ignorar) { await sb.from('caras').update({ descartada: true, persona_id: null, confirmada: false }).eq('id', c.id); return true; }
+      if (r.quitar) {
+        await sb.from('caras').update({ persona_id: null, confirmada: false, no_es: [...new Set([...(c.no_es || []), c.persona_id])] }).eq('id', c.id);
+        return true;
+      }
+      let pid = r.id;
+      if (!pid && r.nuevo) {
+        const igual = (personas || []).find((p) => p.nombre.toLowerCase() === r.nuevo.toLowerCase());
+        if (igual) pid = igual.id;
+        else {
+          const { data, error } = await sb.from('personas').insert({ nombre: r.nuevo }).select('id, nombre').single();
+          if (error) throw error;
+          pid = data.id;
+          muestras?.set(pid, { nombre: data.nombre, ds: [] });
+        }
+      }
+      if (!pid) return false;
+      await asignar([c.id], pid);
+      muestras?.get(pid)?.ds.push(c.d);
+      return true;
+    } catch { aviso('No se pudo guardar'); return false; }
+  }
+
+  return { pintarCaras, pintarPersona, personasEnFoto, carasDeFoto, editarCara };
 }

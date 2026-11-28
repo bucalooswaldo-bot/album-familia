@@ -394,7 +394,7 @@ async function cargarMasFotos() {
   v.cargando = true;
   const desde = v.fotos.length;
   const { data, error } = await sb.from('fotos')
-    .select('id, nombre_archivo, ruta_original, ruta_media, ruta_mini, tomada_en, ancho, alto')
+    .select('id, nombre_archivo, ruta_original, ruta_media, ruta_mini, tomada_en, ancho, alto, caras_analizadas')
     .eq('album_id', v.album.id)
     .order('tomada_en', { ascending: true, nullsFirst: false })
     .order('nombre_archivo', { ascending: true })
@@ -588,13 +588,14 @@ async function abrirVisor(i) {
       <button class="btn icono" data-a="cerrar" aria-label="Cerrar">${I.cerrar}</button>
       <div class="info"><b id="v-titulo"></b><span id="v-fecha"></span><div id="v-personas" class="chips"></div></div>
     </div>
-    <div class="escena"><img id="v-img" alt="">
+    <div class="escena"><img id="v-img" alt=""><div class="capa-caras" id="v-capa"></div>
       <button class="btn icono flecha izq" data-a="ant" aria-label="Anterior">${I.izq}</button>
       <button class="btn icono flecha der" data-a="sig" aria-label="Siguiente">${I.der}</button>
     </div>
     <div class="abajo">
       <button class="btn" data-a="bajar">${I.bajar} Descargar</button>
       <button class="btn" data-a="portada">${I.estrella} Portada</button>
+      <button class="btn ${visorConCaras ? 'activa-caras' : ''}" data-a="caras">${I.persona} Caras</button>
       <button class="btn" data-a="borrar">${I.papelera} Borrar</button>
     </div>`;
   document.body.appendChild(el);
@@ -611,6 +612,12 @@ async function abrirVisor(i) {
     const f = vista.fotos[visor?.i];
     if (!a || !f) return;
     if (a === 'cerrar') cerrarVisor();
+    if (a === 'caras') {
+      visorConCaras = !visorConCaras;
+      el.querySelector('[data-a=caras]').classList.toggle('activa-caras', visorConCaras);
+      try { localStorage.setItem('album-visor-caras', visorConCaras ? '1' : ''); } catch {}
+      pintarCajas(f, visor.i);
+    }
     if (a === 'ant') mostrar(visor.i - 1);
     if (a === 'sig') mostrar(visor.i + 1);
     if (a === 'bajar') {
@@ -654,6 +661,61 @@ async function abrirVisor(i) {
   mostrar(i);
 }
 
+let visorConCaras = (() => { try { return !!localStorage.getItem('album-visor-caras'); } catch { return false; } })();
+
+function colocarCapa() {
+  if (!visor) return;
+  const img = visor.el.querySelector('#v-img'), capa = visor.el.querySelector('#v-capa');
+  const ri = img.getBoundingClientRect(), re = img.parentElement.getBoundingClientRect();
+  Object.assign(capa.style, { left: ri.left - re.left + 'px', top: ri.top - re.top + 'px', width: ri.width + 'px', height: ri.height + 'px' });
+}
+window.addEventListener('resize', colocarCapa);
+
+async function pintarCajas(f, i) {
+  if (!visor) return;
+  const capa = visor.el.querySelector('#v-capa');
+  capa.innerHTML = '';
+  if (!visorConCaras) return;
+  colocarCapa();
+  let lista;
+  try {
+    lista = await (await caras()).carasDeFoto(f, (t) => aviso(t, 8000));
+  } catch { aviso('No se pudieron cargar las caras'); return; }
+  if (visor?.i !== i || !visorConCaras) return;
+  $('#aviso').hidden = true;
+  if (!lista.length) aviso('No he encontrado caras en esta foto');
+  capa.innerHTML = lista.map((c, k) => {
+    const nombre = c.persona?.nombre;
+    const etiqueta = nombre ? esc(nombre) : c.sugerida ? `¿${esc(c.sugerida.nombre)}?` : '¿Quién es?';
+    return `<button class="caja ${nombre ? 'con-nombre' : ''}" data-k="${k}" style="left:${c.x * 100}%;top:${c.y * 100}%;width:${c.w * 100}%;height:${c.h * 100}%"><span>${etiqueta}</span></button>`;
+  }).join('');
+  colocarCapa();
+  capa.onclick = async (e) => {
+    const b = e.target.closest('.caja');
+    if (!b) return;
+    e.stopPropagation();
+    const c = lista[+b.dataset.k];
+    // recorte de la cara para la ventana
+    const img = visor.el.querySelector('#v-img');
+    let recorte = null;
+    try {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 160;
+      const lado = Math.max(c.w * img.naturalWidth, c.h * img.naturalHeight) * 1.4;
+      const cx = (c.x + c.w / 2) * img.naturalWidth, cy = (c.y + c.h / 2) * img.naturalHeight;
+      cv.getContext('2d').drawImage(img, cx - lado / 2, cy - lado / 2, lado, lado, 0, 0, 160, 160);
+      recorte = cv.toDataURL('image/jpeg', 0.85);
+    } catch { /* sin recorte */ }
+    if (await (await caras()).editarCara(c, recorte)) { pintarCajas(f, i); pintarChips(f, i); }
+  };
+}
+
+function pintarChips(f, i) {
+  const chips = visor.el.querySelector('#v-personas');
+  caras().then((m) => m.personasEnFoto(f.id)).then((ps) => {
+    if (visor?.i === i) chips.innerHTML = ps.map((p) => `<a class="chip" href="#/persona/${p.id}">${esc(p.nombre)}</a>`).join('');
+  }).catch(() => {});
+}
+
 async function mostrar(i) {
   if (!visor) return;
   if (i >= vista.fotos.length - 3 && vista.hayMas) await cargarMasFotos();
@@ -665,19 +727,19 @@ async function mostrar(i) {
   visor.el.querySelector('#v-fecha').textContent = f.tomada_en ? fechaLarga(new Date(f.tomada_en)) : f.nombre_archivo;
   visor.el.querySelector('[data-a=ant]').hidden = i === 0;
   visor.el.querySelector('[data-a=portada]').classList.toggle('activa', f.id === vista.album.portada_id);
-  const chips = visor.el.querySelector('#v-personas');
-  chips.innerHTML = '';
-  caras().then((m) => m.personasEnFoto(f.id)).then((ps) => {
-    if (visor?.i === i) chips.innerHTML = ps.map((p) => `<a class="chip" href="#/persona/${p.id}">${esc(p.nombre)}</a>`).join('');
-  }).catch(() => {});
+  visor.el.querySelector('#v-personas').innerHTML = '';
+  visor.el.querySelector('#v-capa').innerHTML = '';
+  pintarChips(f, i);
   visor.el.querySelector('[data-a=sig]').hidden = i >= vista.fotos.length - 1 && !vista.hayMas;
   const vecinos = [i - 1, i + 1].map((k) => vista.fotos[k]).filter(Boolean);
   try {
     const urls = await urlsFirmadas([f.ruta_mini, f.ruta_media, ...vecinos.map((v) => v.ruta_media)]);
     if (visor?.i !== i) return;
     img.src = urls[f.ruta_mini]; // se ve al instante (borrosa) mientras llega la buena
+    img.crossOrigin = 'anonymous';
     const buena = new Image();
-    buena.onload = () => { if (visor?.i === i) img.src = buena.src; };
+    buena.crossOrigin = 'anonymous';
+    buena.onload = () => { if (visor?.i === i) { img.src = buena.src; img.onload = () => { colocarCapa(); img.onload = null; }; pintarCajas(f, i); } };
     buena.src = urls[f.ruta_media];
     vecinos.forEach((v) => { new Image().src = urls[v.ruta_media]; }); // precargar
   } catch { aviso('No se pudo cargar la foto'); }
