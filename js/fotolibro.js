@@ -189,7 +189,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=13'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=14'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
@@ -938,6 +938,7 @@ export function crearFotolibro(ctx) {
       <main class="contenedor">
         <div class="barra">
           <button class="btn primario" id="descargar">${I.bajar} Descargar para imprimir</button>
+          <button class="btn" id="ver-libro">📖 Ver como libro</button>
           <button class="btn" id="elegir-fotos">${I.foto} Fotos</button>
           <button class="btn" id="rehacer">🎲 Otra composición</button>
           <button class="btn" id="ajustes">Estilo y tamaño</button>
@@ -948,6 +949,7 @@ export function crearFotolibro(ctx) {
       </main>`;
     $('#menu-libro').onclick = menuLibro;
     $('#descargar').onclick = descargar;
+    $('#ver-libro').onclick = () => verLibro();
     $('#rehacer').onclick = async () => {
       if (!(await confirmar('Otra composición', 'Se vuelven a repartir las fotos en páginas con otros diseños. Los textos de capítulos y pies que hayas cambiado se pierden (la portada y la dedicatoria se mantienen).', 'Rehacer'))) return;
       armar(ed.libro); guardar(); pintarPliegos();
@@ -959,6 +961,114 @@ export function crearFotolibro(ctx) {
     await cargarMinis(libro, libro.elegidas);
     $('#subidas').hidden = true;
     pintarPliegos();
+  }
+
+  // ---------- Ver como libro: hojas que se pasan ----------
+  const medias = new Map(); // id -> Promise<ImageBitmap> (alta calidad para el visor)
+  function media(id) {
+    const f = ed.libro.fotos[id];
+    if (!medias.has(id)) {
+      if (medias.size > 40) { const [k, v] = medias.entries().next().value; v.then((b) => b.close?.()).catch(() => {}); medias.delete(k); }
+      medias.set(id, bajarImagen(f.rd).catch((e) => { medias.delete(id); throw e; }));
+    }
+    return medias.get(id);
+  }
+
+  function verLibro(desde = 0) {
+    const { libro } = ed;
+    const n = libro.paginas.length;
+    const hojas = Math.ceil(n / 2); // hoja k: delante página 2k, detrás página 2k+1
+    const asp = libro.formato.ancho / libro.formato.alto;
+    let actual = Math.min(hojas, Math.max(0, desde)); // hojas ya pasadas
+    const velo = document.createElement('div');
+    velo.className = 'hojeador';
+    velo.innerHTML = `
+      <div class="h-arriba"><span class="h-info" id="h-info"></span><span class="h-girar">Gira el móvil para verlo más grande</span><button class="btn icono plano" id="h-cerrar" aria-label="Cerrar">${I.cerrar}</button></div>
+      <div class="h-escena"><div class="h-libro" id="h-libro">
+        ${Array.from({ length: hojas }, (_, k) => `<div class="h-hoja" data-k="${k}">
+          <div class="h-cara h-delante">${2 * k < n ? '<canvas></canvas>' : ''}</div>
+          <div class="h-cara h-detras">${2 * k + 1 < n ? '<canvas></canvas>' : ''}</div>
+        </div>`).join('')}
+      </div></div>
+      <button class="btn icono h-flecha izq" id="h-ant" aria-label="Página anterior">${I.izq}</button>
+      <button class="btn icono h-flecha der" id="h-sig" aria-label="Página siguiente">${I.der}</button>`;
+    document.body.appendChild(velo);
+    const librito = velo.querySelector('#h-libro');
+    const hoja = (k) => velo.querySelector(`.h-hoja[data-k="${k}"]`);
+    const lienzo = (p) => hoja(Math.floor(p / 2))?.querySelector(p % 2 ? '.h-detras canvas' : '.h-delante canvas');
+    const pintadas = new Map(); // página -> 'mini' | 'media'
+    let anchoPag = 0;
+
+    const medir = () => {
+      const aw = velo.clientWidth - (matchMedia('(hover: hover)').matches ? 140 : 16), ah = velo.clientHeight - (matchMedia('(hover: hover)').matches ? 90 : 150);
+      anchoPag = Math.max(80, Math.floor(Math.min(aw / 2, ah * asp)));
+      librito.style.setProperty('--pw', `${anchoPag}px`);
+      librito.style.setProperty('--ph', `${Math.round(anchoPag / asp)}px`);
+      pintadas.clear();
+    };
+    const pintar = (p, calidad) => {
+      const c = lienzo(p);
+      if (!c || pintadas.get(p) === 'media' || (pintadas.get(p) === calidad)) return;
+      const px = (anchoPag * Math.min(2, devicePixelRatio || 1)) / libro.formato.ancho;
+      c.width = Math.round(libro.formato.ancho * px); c.height = Math.round(libro.formato.alto * px);
+      const altas = calidad === 'media' ? pintar.altas : null;
+      dibujarPagina(c.getContext('2d'), libro, libro.paginas[p], px, (id) => altas?.get(id) || getMini(id), getMini, { sangrado: 0 });
+      pintadas.set(p, calidad);
+    };
+    // páginas visibles y las de alrededor: primero rápido, luego con más calidad
+    const visibles = () => { const v = []; for (let p = 2 * actual - 3; p <= 2 * actual + 2; p++) if (p >= 0 && p < n) v.push(p); return v; };
+    const mejorar = async () => {
+      const ps = [2 * actual - 1, 2 * actual].filter((p) => p >= 0 && p < n);
+      const ids = [...new Set(ps.flatMap((p) => libro.paginas[p].fotos))];
+      const altas = new Map();
+      await Promise.all(ids.map(async (id) => { try { altas.set(id, await media(id)); } catch {} }));
+      if (!velo.isConnected) return;
+      pintar.altas = altas;
+      ps.forEach((p) => { if (pintadas.get(p) !== 'media') { pintadas.delete(p); pintar(p, 'media'); } });
+    };
+    const colocar = () => {
+      for (let k = 0; k < hojas; k++) {
+        const h = hoja(k), pasada = k < actual;
+        h.classList.toggle('pasada', pasada);
+        h.style.zIndex = pasada ? k + 1 : hojas - k;
+      }
+      // cerrado: la portada en el centro; al final, la contraportada en el centro
+      librito.classList.toggle('cerrado', actual === 0);
+      librito.classList.toggle('final', actual === hojas && n % 2 === 0);
+      visibles().forEach((p) => pintar(p, 'mini'));
+      const izq = 2 * actual - 1, der = 2 * actual;
+      velo.querySelector('#h-info').textContent = actual === 0 ? `Portada · ${n} páginas` : der < n ? `Páginas ${izq + 1}–${der + 1} de ${n}` : `Página ${izq + 1} de ${n}`;
+      velo.querySelector('#h-ant').disabled = actual === 0;
+      velo.querySelector('#h-sig').disabled = actual >= hojas;
+      clearTimeout(colocar.t); colocar.t = setTimeout(mejorar, 350);
+    };
+    const ir = (d) => {
+      const a = Math.min(hojas, Math.max(0, actual + d));
+      if (a === actual) return;
+      // la hoja que se mueve va por encima de las demás mientras gira
+      const k = d > 0 ? actual : a;
+      actual = a; colocar();
+      const h = hoja(k); h.style.zIndex = hojas + 5;
+      clearTimeout(h.t); h.t = setTimeout(() => { h.style.zIndex = k < actual ? k + 1 : hojas - k; }, 950);
+    };
+    const cerrar = () => { velo.remove(); document.removeEventListener('keydown', tecla); window.removeEventListener('resize', alCambiar); };
+    const tecla = (e) => {
+      if (e.key === 'Escape') cerrar();
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); ir(1); }
+      if (e.key === 'ArrowLeft') ir(-1);
+    };
+    const alCambiar = () => { medir(); colocar(); };
+    velo.querySelector('#h-cerrar').onclick = cerrar;
+    velo.querySelector('#h-ant').onclick = () => ir(-1);
+    velo.querySelector('#h-sig').onclick = () => ir(1);
+    // tocar la mitad derecha pasa hacia delante, la izquierda hacia atrás
+    librito.onclick = (e) => { const r = librito.getBoundingClientRect(); ir(e.clientX > r.left + r.width / 2 ? 1 : -1); };
+    let x0 = null;
+    velo.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    velo.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) ir(dx < 0 ? 1 : -1); x0 = null; }, { passive: true });
+    document.addEventListener('keydown', tecla);
+    window.addEventListener('resize', alCambiar);
+    medir(); colocar();
   }
 
   function guardar() { if (!guardarLibro(ed.libro)) aviso('No se pudo guardar en este dispositivo', 4000); }
