@@ -214,3 +214,32 @@ img { display: block; }
 .instalar { background: var(--acento-suave); border-radius: var(--radio); padding: 12px 14px; margin-bottom: 16px; display: flex; gap: 10px; align-items: center; font-size: .9rem; }
 .instalar span { flex: 1; }
 .nota a { color: var(--acento); }
+
+/* Visor: portada activa y personas */
+.visor .btn.activa { color: #f5c518; }
+.visor .btn.activa svg { fill: #f5c518; stroke: #f5c518; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip { font-size: .78rem; padding: 2px 10px; border-radius: 999px; background: rgba(255,255,255,.18); color: #fff; text-decoration: none; }
+
+/* Caras */
+.titulo-seccion { font-size: 1.05rem; margin: 26px 0 12px; }
+.personas { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.persona { text-align: center; color: inherit; text-decoration: none; min-width: 0; }
+.persona .circulo { width: 84px; height: 84px; margin: 0 auto 6px; border-radius: 50%; overflow: hidden; background: var(--superficie-2); box-shadow: var(--sombra); }
+.persona .circulo img { width: 100%; height: 100%; object-fit: cover; }
+.persona b { display: block; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.persona small { color: var(--texto-suave); font-size: .78rem; }
+.grupo-caras { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; margin-bottom: 14px; }
+.grupo-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grupo-cab h3 { flex: 1; margin: 0; font-size: 1rem; min-width: 140px; }
+.grupo-cab h3 small { color: var(--texto-suave); font-weight: 400; }
+.grupo-caras .nota { margin: 6px 0 0; }
+.caras { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); margin-top: 10px; }
+.cara { position: relative; aspect-ratio: 1; border: 0; padding: 0; border-radius: 50%; overflow: hidden; background: var(--superficie-2); cursor: pointer; }
+.cara img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s, transform .15s; }
+.cara img.lista { opacity: 1; }
+.cara.fuera img { opacity: .25; transform: scale(.85); }
+.cara.fuera::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: var(--peligro); }
+.cara .marca { display: none; }
+.cara-grande { width: 160px; height: 160px; border-radius: 50%; display: block; margin: 8px auto; object-fit: cover; }
+.foto-ventana { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 10px; background: #000; }

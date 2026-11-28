@@ -38,6 +38,7 @@ const I = {
   bajar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
   papelera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   estrella: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
+  persona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
   mover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M10 13h6M13 10l3 3-3 3" stroke-linecap="round"/></svg>',
 };
 
@@ -146,6 +147,8 @@ async function enrutar() {
   const [ruta, id] = h.split('/');
   if (ruta === 'a' && id) return pintarAlbum(id);
   if (ruta === 'familia' && yo.es_admin) return pintarFamilia();
+  if (ruta === 'caras') return (await caras()).pintarCaras();
+  if (ruta === 'persona' && id) return (await caras()).pintarPersona(id);
   return pintarAlbumes();
 }
 
@@ -260,6 +263,7 @@ async function pintarAlbumes() {
         <button class="btn primario" id="subir-carpetas">${I.carpeta} Subir carpetas</button>
         <button class="btn" id="subir-fotos">${I.subir} Subir fotos sueltas</button>
         <button class="btn" id="nuevo">${I.mas} Nuevo álbum</button>
+        <a class="btn" href="#/caras">${I.persona} Caras</a>
       </div>
       <div id="lista"><div class="cargando-pagina"><div class="spinner"></div></div></div>
     </main>`;
@@ -434,6 +438,11 @@ function modoSeleccion(activo) {
 
 async function borrarFotos(fotos) {
   const rutas = fotos.flatMap((f) => [f.ruta_original, f.ruta_media, f.ruta_mini]).filter(Boolean);
+  const idsFotos = fotos.map((f) => f.id);
+  for (let i = 0; i < idsFotos.length; i += 200) {
+    const { data } = await sb.from('caras').select('ruta_mini').in('foto_id', idsFotos.slice(i, i + 200));
+    (data || []).forEach((c) => c.ruta_mini && rutas.push(c.ruta_mini));
+  }
   for (let i = 0; i < rutas.length; i += 100) {
     const { error } = await sb.storage.from(BUCKET).remove(rutas.slice(i, i + 100));
     if (error) throw error;
@@ -577,7 +586,7 @@ async function abrirVisor(i) {
   el.innerHTML = `
     <div class="arriba">
       <button class="btn icono" data-a="cerrar" aria-label="Cerrar">${I.cerrar}</button>
-      <div class="info"><b id="v-titulo"></b><span id="v-fecha"></span></div>
+      <div class="info"><b id="v-titulo"></b><span id="v-fecha"></span><div id="v-personas" class="chips"></div></div>
     </div>
     <div class="escena"><img id="v-img" alt="">
       <button class="btn icono flecha izq" data-a="ant" aria-label="Anterior">${I.izq}</button>
@@ -614,7 +623,7 @@ async function abrirVisor(i) {
     }
     if (a === 'portada') {
       const { error } = await sb.from('albums').update({ portada_id: f.id }).eq('id', vista.album.id);
-      if (!error) vista.album.portada_id = f.id;
+      if (!error) { vista.album.portada_id = f.id; el.querySelector('[data-a=portada]').classList.add('activa'); }
       aviso(error ? 'No se pudo cambiar la portada' : 'Portada del álbum cambiada');
     }
     if (a === 'borrar') {
@@ -655,6 +664,12 @@ async function mostrar(i) {
   visor.el.querySelector('#v-titulo').textContent = `${i + 1} de ${vista.album.num_fotos.toLocaleString('es-ES')}`;
   visor.el.querySelector('#v-fecha').textContent = f.tomada_en ? fechaLarga(new Date(f.tomada_en)) : f.nombre_archivo;
   visor.el.querySelector('[data-a=ant]').hidden = i === 0;
+  visor.el.querySelector('[data-a=portada]').classList.toggle('activa', f.id === vista.album.portada_id);
+  const chips = visor.el.querySelector('#v-personas');
+  chips.innerHTML = '';
+  caras().then((m) => m.personasEnFoto(f.id)).then((ps) => {
+    if (visor?.i === i) chips.innerHTML = ps.map((p) => `<a class="chip" href="#/persona/${p.id}">${esc(p.nombre)}</a>`).join('');
+  }).catch(() => {});
   visor.el.querySelector('[data-a=sig]').hidden = i >= vista.fotos.length - 1 && !vista.hayMas;
   const vecinos = [i - 1, i + 1].map((k) => vista.fotos[k]).filter(Boolean);
   try {
@@ -1048,6 +1063,16 @@ async function pintarFamilia() {
     aviso('Acceso quitado');
     pintarFamilia();
   };
+}
+
+// ---------- Caras (se carga solo cuando hace falta) ----------
+let modCaras = null;
+async function caras() {
+  if (!modCaras) {
+    const m = await import('./caras.js');
+    modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
+  }
+  return modCaras;
 }
 
 // ---------- Arranque ----------
