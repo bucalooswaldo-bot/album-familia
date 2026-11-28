@@ -40,6 +40,7 @@ const I = {
   estrella: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
   persona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
   ampliar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  libro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>',
   mover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M10 13h6M13 10l3 3-3 3" stroke-linecap="round"/></svg>',
 };
 
@@ -151,6 +152,7 @@ async function enrutar() {
   if (ruta === 'familia' && yo.es_admin) return pintarFamilia();
   if (ruta === 'caras') return (await caras()).pintarCaras();
   if (ruta === 'persona' && id) return (await caras()).pintarPersona(id);
+  if (ruta === 'libro' || ruta.startsWith('libro?')) return (await fotolibro()).pintar();
   return pintarAlbumes();
 }
 
@@ -266,6 +268,7 @@ async function pintarAlbumes() {
         <button class="btn" id="subir-fotos">${I.subir} Subir fotos sueltas</button>
         <button class="btn" id="nuevo">${I.mas} Nuevo álbum</button>
         <a class="btn" href="#/caras">${I.persona} Caras</a>
+        <a class="btn" href="#/libro">${I.libro} Fotolibro</a>
       </div>
       <div id="lista"><div class="cargando-pagina"><div class="spinner"></div></div></div>
     </main>`;
@@ -614,9 +617,11 @@ async function menuAlbum() {
     acciones: [
       { texto: 'Borrar álbum', clase: 'peligro', valor: 'borrar' },
       { texto: 'Cambiar nombre', valor: 'nombre' },
+      { texto: 'Hacer un fotolibro', valor: 'libro' },
       { texto: 'Cerrar', clase: 'primario', valor: null },
     ],
   });
+  if (r === 'libro') { location.hash = `#/libro/nuevo?a=${a.id}`; return; }
   if (r === 'nombre') {
     const nombre = await pedirTexto('Cambiar nombre', a.nombre);
     if (!nombre || nombre === a.nombre) return;
@@ -1283,10 +1288,20 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=12');
+    const m = await import('./caras.js?v=13');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
+}
+
+// ---------- Fotolibro para imprimir (se carga solo cuando hace falta) ----------
+let modLibro = null;
+async function fotolibro() {
+  if (!modLibro) {
+    const m = await import('./fotolibro.js?v=13');
+    modLibro = m.crearFotolibro({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto });
+  }
+  return modLibro;
 }
 
 // ---------- Arranque ----------

@@ -1,8 +1,8 @@
 // Guarda la "carcasa" de la app para que abra rápido y se pueda instalar.
 // Las fotos no se guardan aquí: siempre se piden con enlace temporal y privado.
-const VERSION = 'album-v12';
+const VERSION = 'album-v13';
 const CARCASA = [
-  './', 'index.html', 'css/app.css', 'js/app.js', 'js/caras.js', 'js/config.js', 'js/vendor/supabase.js', 'js/vendor/exifr-lite.mjs',
+  './', 'index.html', 'css/app.css', 'js/app.js', 'js/caras.js', 'js/fotolibro.js', 'css/fotolibro.css', 'js/config.js', 'js/vendor/supabase.js', 'js/vendor/exifr-lite.mjs',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 
