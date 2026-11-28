@@ -525,8 +525,11 @@ export function crearCaras(ctx) {
 
   // Personas que salen en una foto (para el visor)
   async function personasEnFoto(fotoId) {
-    const { data } = await sb.from('caras').select('persona:personas(id, nombre)').eq('foto_id', fotoId).eq('confirmada', true);
-    return [...new Map((data || []).map((d) => d.persona).filter(Boolean).map((p) => [p.id, p])).values()];
+    const { data } = await sb.from('caras').select('persona_id').eq('foto_id', fotoId).eq('confirmada', true);
+    const ids = [...new Set((data || []).map((d) => d.persona_id).filter(Boolean))];
+    if (!ids.length) return [];
+    const { data: ps } = await sb.from('personas').select('id, nombre').in('id', ids);
+    return ps || [];
   }
 
   // ---------- Caras dentro del visor de un álbum ----------
@@ -563,10 +566,11 @@ export function crearCaras(ctx) {
       foto.caras_analizadas = true;
     }
     const { data, error } = await sb.from('caras')
-      .select('id, x, y, w, h, persona_id, confirmada, descartada, no_es, descriptor, persona:personas(id, nombre)')
+      .select('id, x, y, w, h, persona_id, confirmada, descartada, no_es, descriptor')
       .eq('foto_id', foto.id);
     if (error) throw error;
     const m = await cargarMuestras();
+    for (const c of data) if (c.persona_id && m.has(c.persona_id)) c.persona = { id: c.persona_id, nombre: m.get(c.persona_id).nombre };
     for (const c of data) {
       c.d = deTexto(c.descriptor); delete c.descriptor;
       if (c.persona_id || c.descartada) continue;
