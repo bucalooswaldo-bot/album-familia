@@ -632,5 +632,39 @@ export function crearCaras(ctx) {
     } catch { aviso('No se pudo guardar'); return false; }
   }
 
-  return { pintarCaras, pintarPersona, personasEnFoto, carasDeFoto, editarCara };
+  // Cara marcada a mano (el detector no la vio): caja relativa {x, y, w, h}
+  async function crearCaraManual(foto, caja, recorte) {
+    const { data: personas } = await sb.from('personas_resumen').select('*').order('nombre');
+    const pid = await elegirPersona('¿Quién es?', personas || []);
+    if (!pid) return false;
+    try {
+      aviso('Guardando la cara…', 15000);
+      const api = await cargarModelos((t) => aviso(t, 15000));
+      const urls = await urlsFirmadas([foto.ruta_media]);
+      const bmp = await cargarImagen(urls[foto.ruta_media]);
+      const b = { x: caja.x * bmp.width, y: caja.y * bmp.height, width: caja.w * bmp.width, height: caja.h * bmp.height };
+      const c = document.createElement('canvas');
+      c.width = c.height = 160;
+      c.getContext('2d').drawImage(bmp, b.x, b.y, b.width, b.height, 0, 0, 160, 160);
+      const d = await api.computeFaceDescriptor(c);
+      const huella = Array.isArray(d) ? d[0] : d;
+      const id = crypto.randomUUID();
+      const ruta = `caras/${id}.jpg`;
+      const mini = await recortar(bmp, b);
+      bmp.close?.();
+      const { error: e1 } = await sb.storage.from(BUCKET).upload(ruta, mini, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: true });
+      if (e1) throw e1;
+      const { error: e2 } = await sb.from('caras').insert({
+        id, foto_id: foto.id, persona_id: pid, confirmada: true, ruta_mini: ruta,
+        descriptor: aTexto(huella), x: caja.x, y: caja.y, w: caja.w, h: caja.h,
+      });
+      if (e2) { await sb.storage.from(BUCKET).remove([ruta]); throw e2; }
+      muestras?.get(pid)?.ds.push(Float32Array.from(huella));
+      if (muestras && !muestras.has(pid)) muestras = null;
+      aviso('Cara guardada');
+      return true;
+    } catch { aviso('No se pudo guardar la cara'); return false; }
+  }
+
+  return { pintarCaras, pintarPersona, personasEnFoto, carasDeFoto, editarCara, crearCaraManual };
 }

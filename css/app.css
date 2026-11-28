@@ -260,3 +260,5 @@ img { display: block; }
 .caja.con-nombre span { background: #f5c518; color: #2b2420; }
 .visor .btn.activa-caras { background: #f5c518; color: #2b2420; }
 .btn.ancho { width: 100%; margin: 4px 0 8px; }
+.capa-caras.dibujando { pointer-events: auto; cursor: crosshair; touch-action: none; background: rgba(0,0,0,.15); }
+.caja-nueva { position: absolute; border: 2px solid #f5c518; border-radius: 8px; background: rgba(245,197,24,.15); pointer-events: none; }

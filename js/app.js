@@ -596,6 +596,7 @@ async function abrirVisor(i) {
       <button class="btn" data-a="bajar">${I.bajar} Descargar</button>
       <button class="btn" data-a="portada">${I.estrella} Portada</button>
       <button class="btn ${visorConCaras ? 'activa-caras' : ''}" data-a="caras">${I.persona} Caras</button>
+      <button class="btn" data-a="marcar" ${visorConCaras ? '' : 'hidden'}>${I.mas} Marcar cara</button>
       <button class="btn" data-a="borrar">${I.papelera} Borrar</button>
     </div>`;
   document.body.appendChild(el);
@@ -612,9 +613,12 @@ async function abrirVisor(i) {
     const f = vista.fotos[visor?.i];
     if (!a || !f) return;
     if (a === 'cerrar') cerrarVisor();
+    if (a === 'marcar') modoDibujo(!visor.dibujando);
     if (a === 'caras') {
       visorConCaras = !visorConCaras;
       el.querySelector('[data-a=caras]').classList.toggle('activa-caras', visorConCaras);
+      el.querySelector('[data-a=marcar]').hidden = !visorConCaras;
+      modoDibujo(false);
       try { localStorage.setItem('album-visor-caras', visorConCaras ? '1' : ''); } catch {}
       pintarCajas(f, visor.i);
     }
@@ -651,7 +655,7 @@ async function abrirVisor(i) {
   const escena = el.querySelector('.escena');
   escena.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
   escena.addEventListener('touchend', (e) => {
-    if (x0 === null) return;
+    if (x0 === null || visor?.dibujando) return;
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
     x0 = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) mostrar(visor.i + (dx < 0 ? 1 : -1));
@@ -683,7 +687,7 @@ async function pintarCajas(f, i) {
   } catch { aviso('No se pudieron cargar las caras'); return; }
   if (visor?.i !== i || !visorConCaras) return;
   $('#aviso').hidden = true;
-  if (!lista.length) aviso('No he encontrado caras en esta foto');
+  if (!lista.length) aviso('No he encontrado caras. Pulsa «Marcar cara» y dibuja un recuadro sobre ella.', 5000);
   capa.innerHTML = lista.map((c, k) => {
     const nombre = c.persona?.nombre;
     const etiqueta = nombre ? esc(nombre) : c.sugerida ? `¿${esc(c.sugerida.nombre)}?` : '¿Quién es?';
@@ -709,6 +713,48 @@ async function pintarCajas(f, i) {
   };
 }
 
+// Dibujar a mano un recuadro sobre una cara que el detector no vio
+function modoDibujo(si) {
+  if (!visor) return;
+  visor.dibujando = si;
+  const capa = visor.el.querySelector('#v-capa');
+  capa.classList.toggle('dibujando', si);
+  visor.el.querySelector('[data-a=marcar]')?.classList.toggle('activa-caras', si);
+  if (si) aviso('Arrastra para dibujar un recuadro sobre la cara', 4000);
+  capa.querySelector('.caja-nueva')?.remove();
+  if (!si) { capa.onpointerdown = null; return; }
+  colocarCapa();
+  capa.onpointerdown = (e) => {
+    if (e.target.closest('.caja')) return;
+    e.preventDefault();
+    const r = capa.getBoundingClientRect();
+    const x0 = (e.clientX - r.left) / r.width, y0 = (e.clientY - r.top) / r.height;
+    const nueva = document.createElement('div');
+    nueva.className = 'caja-nueva';
+    capa.appendChild(nueva);
+    let caja = null;
+    const mover = (ev) => {
+      const x1 = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y1 = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+      caja = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+      Object.assign(nueva.style, { left: caja.x * 100 + '%', top: caja.y * 100 + '%', width: caja.w * 100 + '%', height: caja.h * 100 + '%' });
+    };
+    const soltar = async () => {
+      capa.removeEventListener('pointermove', mover);
+      capa.removeEventListener('pointerup', soltar);
+      if (!caja || caja.w * r.width < 15 || caja.h * r.height < 15) { nueva.remove(); return; }
+      const f = vista.fotos[visor.i], i = visor.i;
+      modoDibujo(false);
+      capa.appendChild(nueva);
+      const ok = await (await caras()).crearCaraManual(f, caja);
+      nueva.remove();
+      if (ok && visor?.i === i) { pintarCajas(f, i); pintarChips(f, i); }
+    };
+    capa.setPointerCapture?.(e.pointerId);
+    capa.addEventListener('pointermove', mover);
+    capa.addEventListener('pointerup', soltar);
+  };
+}
+
 function pintarChips(f, i) {
   const chips = visor.el.querySelector('#v-personas');
   caras().then((m) => m.personasEnFoto(f.id)).then((ps) => {
@@ -728,6 +774,7 @@ async function mostrar(i) {
   visor.el.querySelector('[data-a=ant]').hidden = i === 0;
   visor.el.querySelector('[data-a=portada]').classList.toggle('activa', f.id === vista.album.portada_id);
   visor.el.querySelector('#v-personas').innerHTML = '';
+  modoDibujo(false);
   visor.el.querySelector('#v-capa').innerHTML = '';
   pintarChips(f, i);
   visor.el.querySelector('[data-a=sig]').hidden = i >= vista.fotos.length - 1 && !vista.hayMas;
@@ -1131,7 +1178,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=9');
+    const m = await import('./caras.js?v=10');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
