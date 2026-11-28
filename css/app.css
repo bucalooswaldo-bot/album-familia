@@ -243,3 +243,7 @@ img { display: block; }
 .cara .marca { display: none; }
 .cara-grande { width: 160px; height: 160px; border-radius: 50%; display: block; margin: 8px auto; object-fit: cover; }
 .foto-ventana { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 10px; background: #000; }
+.cara.elegida { outline: 3px solid var(--acento); outline-offset: 2px; }
+.cara.elegida .marca { display: grid; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--acento); color: #fff; place-items: center; font-size: 13px; }
+.cara.elegida .marca::after { content: "✓"; }
+.titulo-seccion small { font-weight: 400; }

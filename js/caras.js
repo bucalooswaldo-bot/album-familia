@@ -271,7 +271,7 @@ export function crearCaras(ctx) {
       : `<p class="nota" style="margin-top:0">Todas las fotos están revisadas. Las fotos nuevas se revisan desde aquí con «Buscar caras».</p>`;
 
     const grandes = grupos.filter((g) => g.caras.length > 1).slice(0, 40);
-    const sueltas = grupos.filter((g) => g.caras.length === 1).map((g) => g.caras[0]).slice(0, 120);
+    const sueltas = grupos.filter((g) => g.caras.length === 1).map((g) => g.caras[0]).slice(0, 300);
 
     cont.innerHTML = `
       ${bloqueAnalisis}
@@ -298,8 +298,13 @@ export function crearCaras(ctx) {
           <div class="caras">${g.caras.slice(0, 40).map((c) => htmlCara(c)).join('')}</div>
           ${g.caras.length > 40 ? `<p class="nota">y ${g.caras.length - 40} más del mismo grupo</p>` : ''}
         </section>`).join('')}` : ''}
-      ${sueltas.length ? `<h2 class="titulo-seccion">Caras sueltas</h2>
-        <p class="nota" style="margin-top:-6px">Toca una para ponerle nombre o ignorarla.</p>
+      ${sueltas.length ? `<h2 class="titulo-seccion">Caras sueltas <small class="nota" id="n-sueltas"></small></h2>
+        <p class="nota" style="margin-top:-6px">Toca para marcar varias y luego ignóralas o ponles nombre de golpe.</p>
+        <div class="barra" id="barra-sueltas">
+          <button class="btn" id="sueltas-todas">Marcar todas</button>
+          <button class="btn" id="sueltas-ignorar" disabled>${I.papelera} Ignorar</button>
+          <button class="btn primario" id="sueltas-nombre" disabled>¿Quién es?</button>
+        </div>
         <div class="caras" id="sueltas">${sueltas.map((c) => htmlCara(c)).join('')}</div>` : ''}
       ${!caras.length && !pendientes ? '<div class="vacio"><h2>No hay caras todavía</h2><p>Sube fotos y pulsa «Buscar caras».</p></div>' : ''}`;
     ponerImagenes(cont);
@@ -340,24 +345,42 @@ export function crearCaras(ctx) {
       } catch { aviso('No se pudo guardar'); }
     }));
 
-    $('#sueltas')?.addEventListener('click', async (e) => {
-      const b = e.target.closest('.cara');
-      if (!b) return;
-      const r = await ventana({
-        titulo: '¿Quién es?',
-        html: `<img class="cara-grande" src="${b.querySelector('img').src}" alt="">`,
-        acciones: [{ texto: 'Ignorar', valor: 'ignorar' }, { texto: 'Cancelar', valor: null }, { texto: 'Poner nombre', clase: 'primario', valor: 'nombre' }],
+    const sueltasEl = $('#sueltas');
+    if (sueltasEl) {
+      const elegidas = () => [...sueltasEl.querySelectorAll('.cara.elegida')].map((b) => b.dataset.id);
+      const refrescar = () => {
+        const n = elegidas().length;
+        $('#sueltas-ignorar').disabled = $('#sueltas-nombre').disabled = !n;
+        $('#sueltas-ignorar').lastChild.textContent = n ? ` Ignorar (${n})` : ' Ignorar';
+        $('#sueltas-todas').textContent = n === sueltas.length ? 'Desmarcar todas' : 'Marcar todas';
+      };
+      sueltasEl.addEventListener('click', (e) => {
+        const b = e.target.closest('.cara');
+        if (b) { b.classList.toggle('elegida'); refrescar(); }
       });
-      try {
-        if (r === 'ignorar') await sb.from('caras').update({ descartada: true }).eq('id', b.dataset.id);
-        if (r === 'nombre') {
-          const pid = await elegirPersona('¿Quién es?', personas);
-          if (!pid) return;
-          await asignar([b.dataset.id], pid);
-        }
-        if (r) pintarCaras();
-      } catch { aviso('No se pudo guardar'); }
-    });
+      $('#sueltas-todas').onclick = () => {
+        const todas = elegidas().length !== sueltas.length;
+        sueltasEl.querySelectorAll('.cara').forEach((b) => b.classList.toggle('elegida', todas));
+        refrescar();
+      };
+      $('#sueltas-ignorar').onclick = async () => {
+        const ids = elegidas();
+        try {
+          for (let i = 0; i < ids.length; i += 200) {
+            const { error } = await sb.from('caras').update({ descartada: true }).in('id', ids.slice(i, i + 200));
+            if (error) throw error;
+          }
+          aviso(`${plural(ids.length, 'cara ignorada', 'caras ignoradas')}`);
+          pintarCaras();
+        } catch { aviso('No se pudo guardar'); }
+      };
+      $('#sueltas-nombre').onclick = async () => {
+        const ids = elegidas();
+        const pid = await elegirPersona(`¿Quién es? (${plural(ids.length, 'cara', 'caras')})`, personas);
+        if (!pid) return;
+        try { await asignar(ids, pid); pintarCaras(); } catch { aviso('No se pudo guardar'); }
+      };
+    }
   }
 
   async function rechazar(ids, personaId, caras) {
@@ -445,7 +468,7 @@ export function crearCaras(ctx) {
   // Personas que salen en una foto (para el visor)
   async function personasEnFoto(fotoId) {
     const { data } = await sb.from('caras').select('persona:personas(id, nombre)').eq('foto_id', fotoId).eq('confirmada', true);
-    return (data || []).map((d) => d.persona).filter(Boolean);
+    return [...new Map((data || []).map((d) => d.persona).filter(Boolean).map((p) => [p.id, p])).values()];
   }
 
   return { pintarCaras, pintarPersona, personasEnFoto };
