@@ -72,3 +72,41 @@
 .fp .btn.peq { min-height: 28px; padding: 0 8px; font-size: .78rem; }
 .rejilla-elegir { max-height: 60vh; overflow: auto; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)) !important; }
 .rejilla-elegir .miniatura.usada img { opacity: .4; }
+
+/* Ver como libro */
+.hojeador {
+  position: fixed; inset: 0; z-index: 55; color: #fff; display: flex; flex-direction: column;
+  background: radial-gradient(ellipse at center, #5a4a3e 0%, #2a211b 70%, #1a1411 100%);
+}
+.h-arriba { display: flex; align-items: center; gap: 10px; padding: calc(10px + var(--seguro-arriba)) 12px 6px 18px; }
+.h-info { flex: 1; font-size: .92rem; opacity: .9; }
+.h-girar { display: none; font-size: .8rem; opacity: .75; }
+@media (orientation: portrait) and (max-width: 700px) { .h-girar { display: inline; } }
+.hojeador .btn { background: rgba(255,255,255,.12); border-color: transparent; color: #fff; }
+.hojeador .btn:hover { background: rgba(255,255,255,.22); }
+.hojeador .btn:disabled { opacity: .25; }
+.h-escena { flex: 1; display: grid; place-items: center; perspective: 2600px; overflow: hidden; }
+.h-libro {
+  position: relative; width: calc(var(--pw) * 2); height: var(--ph); cursor: pointer;
+  transform-style: preserve-3d; transition: transform .7s ease;
+}
+.h-libro.cerrado { transform: translateX(calc(var(--pw) * -0.5)); }
+.h-libro.final { transform: translateX(calc(var(--pw) * 0.5)); }
+.h-hoja {
+  position: absolute; left: 50%; top: 0; width: var(--pw); height: var(--ph);
+  transform-origin: left center; transform-style: preserve-3d;
+  transition: transform .9s cubic-bezier(.45, .05, .25, 1);
+}
+.h-hoja.pasada { transform: rotateY(-180deg); }
+.h-cara { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: #fff; overflow: hidden; box-shadow: 0 3px 8px rgba(0,0,0,.28); }
+.h-cara:empty { background: transparent; box-shadow: none; }
+.h-cara canvas { width: 100%; height: 100%; display: block; }
+.h-detras { transform: rotateY(180deg); }
+/* sombra del lomo */
+.h-delante::after, .h-detras::after { content: ""; position: absolute; top: 0; bottom: 0; width: 9%; pointer-events: none; }
+.h-delante::after { left: 0; background: linear-gradient(90deg, rgba(0,0,0,.28), rgba(0,0,0,.06) 40%, transparent); }
+.h-detras::after { right: 0; background: linear-gradient(270deg, rgba(0,0,0,.28), rgba(0,0,0,.06) 40%, transparent); }
+.h-hoja[data-k="0"] .h-delante::after { width: 3%; }
+.h-flecha { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; width: 48px !important; height: 48px; }
+.h-flecha.izq { left: 10px; } .h-flecha.der { right: 10px; }
+@media (hover: none) { .h-flecha { top: auto; bottom: calc(14px + var(--seguro-abajo)); transform: none; } }
