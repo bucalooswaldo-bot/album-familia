@@ -148,18 +148,22 @@ img { display: block; }
   position: fixed; inset: 0; z-index: 50; background: #000; color: #fff;
   display: flex; flex-direction: column; touch-action: pan-y;
 }
-.visor .arriba, .visor .abajo {
+.visor .arriba, .visor .abajo { position: absolute; left: 0; right: 0; transition: opacity .25s;
   display: flex; align-items: center; gap: 6px; padding: 8px 12px; z-index: 2;
   background: linear-gradient(rgba(0,0,0,.55), transparent);
 }
-.visor .arriba { padding-top: calc(8px + var(--seguro-arriba)); }
-.visor .abajo { background: linear-gradient(transparent, rgba(0,0,0,.55)); padding-bottom: calc(10px + var(--seguro-abajo)); justify-content: center; flex-wrap: wrap; }
+.visor .arriba { top: 0; z-index: 3; padding-top: calc(8px + var(--seguro-arriba)); }
+.visor .abajo { bottom: 0; z-index: 3; background: linear-gradient(transparent, rgba(0,0,0,.55)); padding-bottom: calc(10px + var(--seguro-abajo)); justify-content: center; flex-wrap: wrap; }
 .visor .arriba .info { flex: 1; min-width: 0; font-size: .88rem; }
 .visor .arriba .info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .visor .btn { background: rgba(255,255,255,.12); border-color: transparent; color: #fff; }
 .visor .btn:hover { background: rgba(255,255,255,.22); }
-.visor .escena { flex: 1; position: relative; overflow: hidden; display: grid; place-items: center; }
-.visor .escena img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.visor .escena { position: absolute; inset: 0; overflow: hidden; }
+.visor .escena img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.visor .flecha { z-index: 3; transition: opacity .25s; }
+.visor.limpio .arriba, .visor.limpio .abajo, .visor.limpio .flecha { opacity: 0; pointer-events: none; }
+.visor.limpio { cursor: none; }
+.visor .arriba .btn.pantalla { margin-left: auto; }
 .visor .flecha { position: absolute; top: 50%; transform: translateY(-50%); }
 .visor .flecha.izq { left: 8px; } .visor .flecha.der { right: 8px; }
 @media (hover: none) { .visor .flecha { display: none; } }
@@ -262,3 +266,10 @@ img { display: block; }
 .btn.ancho { width: 100%; margin: 4px 0 8px; }
 .capa-caras.dibujando { pointer-events: auto; cursor: crosshair; touch-action: none; background: rgba(0,0,0,.15); }
 .caja-nueva { position: absolute; border: 2px solid #f5c518; border-radius: 8px; background: rgba(245,197,24,.15); pointer-events: none; }
+
+/* Hojear el álbum pasando el ratón por la portada */
+.album .portada { position: relative; }
+.album .hojear { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 99px; background: rgba(255,255,255,.45); opacity: 0; transition: opacity .2s; }
+.album .hojear i { position: absolute; top: -2px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.3); transform: translateX(-50%); }
+.album .pista { position: absolute; left: 8px; right: 8px; top: 8px; font-size: .72rem; color: #fff; background: rgba(0,0,0,.55); border-radius: 8px; padding: 3px 8px; opacity: 0; transition: opacity .2s; text-align: center; }
+.album.hojeando .hojear, .album.hojeando .pista { opacity: 1; }

@@ -39,6 +39,7 @@ const I = {
   papelera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   estrella: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
   persona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+  ampliar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   mover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M10 13h6M13 10l3 3-3 3" stroke-linecap="round"/></svg>',
 };
 
@@ -134,6 +135,7 @@ async function cargarYo() {
 
 async function enrutar() {
   cerrarVisor();
+  document.onkeydown = null;
   if (!sesion) return pintarEntrar();
   await cargarYo();
   if (!yo) {
@@ -302,7 +304,7 @@ async function pintarAlbumes() {
     if (!lista.length) { $('#lista').innerHTML = `<div class="vacio"><p>Ningún álbum se llama así.</p></div>`; return; }
     $('#lista').innerHTML = `<div class="albumes">${lista.map((a) => `
       <a class="album" href="#/a/${a.id}">
-        <div class="portada">${a.portada_mini ? `<img data-ruta="${esc(a.portada_mini)}" alt="" loading="lazy">` : I.foto}</div>
+        <div class="portada" data-album="${a.id}" data-n="${a.num_fotos}">${a.portada_mini ? `<img data-ruta="${esc(a.portada_mini)}" alt="" loading="lazy"><span class="pista">Espacio: elegir de portada</span><span class="hojear"><i></i></span>` : I.foto}</div>
         <h3>${esc(a.nombre)}</h3>
         <p>${plural(a.num_fotos, 'foto', 'fotos')}${a.desde ? ' · ' + esc(rangoFechas(a.desde, a.hasta)) : ''}</p>
       </a>`).join('')}</div>`;
@@ -311,10 +313,75 @@ async function pintarAlbumes() {
       const urls = await urlsFirmadas(imgs.map((i) => i.dataset.ruta));
       imgs.forEach((i) => (i.src = urls[i.dataset.ruta]));
     } catch { /* sin portadas si falla */ }
+    activarHojear(lista, pintarLista);
   };
   $('#buscar').oninput = pintarLista;
   $('#orden').onchange = (e) => { ordenAlbumes = e.target.value; try { localStorage.setItem('album-orden', ordenAlbumes); } catch {} pintarLista(); };
   pintarLista();
+}
+
+// Como en iPhoto: al pasar el ratón por la portada se hojean las fotos del álbum,
+// y con la barra espaciadora se elige la que se ve como portada.
+const muestrasAlbum = new Map(); // album_id -> [{ id, ruta_mini }]
+function activarHojear(lista, repintar) {
+  if (!matchMedia('(hover: hover)').matches) return;
+  let encima = null; // { a, el, img, foto }
+  app.querySelectorAll('.portada[data-album]').forEach((el) => {
+    const img = el.querySelector('img');
+    if (!img || +el.dataset.n < 2) return;
+    const a = lista.find((x) => x.id === el.dataset.album);
+    const original = img.src;
+    el.addEventListener('mouseenter', async () => {
+      encima = { a, el, img, foto: null };
+      el.closest('.album').classList.add('hojeando');
+      if (!muestrasAlbum.has(a.id)) {
+        muestrasAlbum.set(a.id, null);
+        const filas = [];
+        for (let desde = 0; ; desde += 1000) {
+          const { data } = await sb.from('fotos').select('id, ruta_mini').eq('album_id', a.id)
+            .order('tomada_en', { ascending: true, nullsFirst: false }).order('nombre_archivo').range(desde, desde + 999);
+          if (!data) break;
+          filas.push(...data);
+          if (data.length < 1000) break;
+        }
+        const paso = Math.max(1, filas.length / 80); // como mucho 80 fotos para hojear
+        const elegidas = [];
+        for (let k = 0; k < filas.length && elegidas.length < 80; k += paso) elegidas.push(filas[Math.floor(k)]);
+        try {
+          const urls = await urlsFirmadas(elegidas.map((f) => f.ruta_mini));
+          elegidas.forEach((f) => { f.url = urls[f.ruta_mini]; });
+        } catch { /* sin hojear */ }
+        muestrasAlbum.set(a.id, elegidas);
+      }
+    });
+    el.addEventListener('mousemove', (e) => {
+      const fotos = muestrasAlbum.get(a.id);
+      const r = el.getBoundingClientRect();
+      const t = Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width));
+      el.querySelector('.hojear i').style.left = t * 100 + '%';
+      if (!fotos?.length) return;
+      const f = fotos[Math.floor(t * fotos.length)];
+      if (f?.url && encima?.el === el && encima.foto !== f) { encima.foto = f; img.src = f.url; }
+    });
+    el.addEventListener('mouseleave', () => {
+      el.closest('.album').classList.remove('hojeando');
+      img.src = original;
+      if (encima?.el === el) encima = null;
+    });
+  });
+  document.onkeydown = async (e) => {
+    if (e.code !== 'Space' || !encima?.foto || document.querySelector('.velo') || e.target.closest?.('input')) return;
+    e.preventDefault();
+    const { a, foto } = encima;
+    const ok = await ventana({ titulo: '¿Poner esta foto de portada?', html: `<img class="foto-ventana" src="${foto.url}" alt=""><p style="margin-top:10px">Será la portada de «${esc(a.nombre)}».</p>`,
+      acciones: [{ texto: 'Cancelar', valor: false }, { texto: 'Poner de portada', clase: 'primario', valor: true }] });
+    if (!ok) return;
+    const { error } = await sb.from('albums').update({ portada_id: foto.id }).eq('id', a.id);
+    if (error) return aviso('No se pudo cambiar la portada');
+    a.portada_id = foto.id; a.portada_mini = foto.ruta_mini;
+    aviso('Portada cambiada');
+    repintar();
+  };
 }
 
 function menuPrincipal() {
@@ -572,8 +639,17 @@ async function menuAlbum() {
 
 // ---------- Visor a pantalla completa ----------
 let visor = null;
+function pantallaCompleta() {
+  if (!visor) return;
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fs) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (visor.el.requestFullscreen || visor.el.webkitRequestFullscreen)?.call(visor.el);
+}
+document.addEventListener('fullscreenchange', () => setTimeout(colocarCapa, 50));
+
 function cerrarVisor() {
   if (!visor) return;
+  if (document.fullscreenElement) document.exitFullscreen?.();
   visor.el.remove();
   document.removeEventListener('keydown', visor.tecla);
   visor = null;
@@ -587,6 +663,7 @@ async function abrirVisor(i) {
     <div class="arriba">
       <button class="btn icono" data-a="cerrar" aria-label="Cerrar">${I.cerrar}</button>
       <div class="info"><b id="v-titulo"></b><span id="v-fecha"></span><div id="v-personas" class="chips"></div></div>
+      ${document.fullscreenEnabled || document.webkitFullscreenEnabled ? `<button class="btn icono pantalla" data-a="pantalla" aria-label="Pantalla completa" title="Pantalla completa (F)">${I.ampliar}</button>` : ''}
     </div>
     <div class="escena"><img id="v-img" alt=""><div class="capa-caras" id="v-capa"></div>
       <button class="btn icono flecha izq" data-a="ant" aria-label="Anterior">${I.izq}</button>
@@ -604,6 +681,7 @@ async function abrirVisor(i) {
     if (e.key === 'Escape') cerrarVisor();
     if (e.key === 'ArrowLeft') mostrar(visor.i - 1);
     if (e.key === 'ArrowRight') mostrar(visor.i + 1);
+    if ((e.key === 'f' || e.key === 'F') && !e.target.closest?.('input')) pantallaCompleta();
   };
   document.addEventListener('keydown', tecla);
   visor = { el, i, tecla };
@@ -614,6 +692,7 @@ async function abrirVisor(i) {
     if (!a || !f) return;
     if (a === 'cerrar') cerrarVisor();
     if (a === 'marcar') modoDibujo(!visor.dibujando);
+    if (a === 'pantalla') pantallaCompleta();
     if (a === 'caras') {
       visorConCaras = !visorConCaras;
       el.querySelector('[data-a=caras]').classList.toggle('activa-caras', visorConCaras);
@@ -633,6 +712,10 @@ async function abrirVisor(i) {
       document.body.appendChild(enlace); enlace.click(); enlace.remove();
     }
     if (a === 'portada') {
+      if (f.id === vista.album.portada_id) return aviso('Esta foto ya es la portada del álbum');
+      const ok = await ventana({ titulo: '¿Poner esta foto de portada?', html: `<p>Será la portada de «${esc(vista.album.nombre)}» para toda la familia.</p>`,
+        acciones: [{ texto: 'Cancelar', valor: false }, { texto: 'Poner de portada', clase: 'primario', valor: true }] });
+      if (!ok) return;
       const { error } = await sb.from('albums').update({ portada_id: f.id }).eq('id', vista.album.id);
       if (!error) { vista.album.portada_id = f.id; el.querySelector('[data-a=portada]').classList.add('activa'); }
       aviso(error ? 'No se pudo cambiar la portada' : 'Portada del álbum cambiada');
@@ -650,9 +733,21 @@ async function abrirVisor(i) {
     }
   });
 
+  // Barras que se esconden: tocar la foto las muestra/oculta; con ratón se esconden solas
+  const escena = el.querySelector('.escena');
+  escena.addEventListener('click', (e) => {
+    if (e.target.closest('.caja, .flecha') || visor?.dibujando) return;
+    if (matchMedia('(hover: none)').matches) el.classList.toggle('limpio');
+  });
+  let reposo = null;
+  el.addEventListener('mousemove', () => {
+    el.classList.remove('limpio');
+    clearTimeout(reposo);
+    reposo = setTimeout(() => { if (visor?.el === el && !visor.dibujando && !document.querySelector('.velo') && !el.querySelector('.arriba:hover, .abajo:hover, .flecha:hover')) el.classList.add('limpio'); }, 2500);
+  });
+
   // Deslizar con el dedo
   let x0 = null, y0 = null;
-  const escena = el.querySelector('.escena');
   escena.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
   escena.addEventListener('touchend', (e) => {
     if (x0 === null || visor?.dibujando) return;
@@ -670,8 +765,9 @@ let visorConCaras = (() => { try { return !!localStorage.getItem('album-visor-ca
 function colocarCapa() {
   if (!visor) return;
   const img = visor.el.querySelector('#v-img'), capa = visor.el.querySelector('#v-capa');
-  const ri = img.getBoundingClientRect(), re = img.parentElement.getBoundingClientRect();
-  Object.assign(capa.style, { left: ri.left - re.left + 'px', top: ri.top - re.top + 'px', width: ri.width + 'px', height: ri.height + 'px' });
+  const W = img.clientWidth, H = img.clientHeight, nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+  const k = Math.min(W / nw, H / nh), w = nw * k, h = nh * k;
+  Object.assign(capa.style, { left: (W - w) / 2 + 'px', top: (H - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
 }
 window.addEventListener('resize', colocarCapa);
 
@@ -1178,7 +1274,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=10');
+    const m = await import('./caras.js?v=11');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
