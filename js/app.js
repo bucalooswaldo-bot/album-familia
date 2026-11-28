@@ -258,6 +258,7 @@ async function pintarAlbumes() {
       </div>
       <div class="barra">
         <button class="btn primario" id="subir-carpetas">${I.carpeta} Subir carpetas</button>
+        <button class="btn" id="subir-fotos">${I.subir} Subir fotos sueltas</button>
         <button class="btn" id="nuevo">${I.mas} Nuevo álbum</button>
       </div>
       <div id="lista"><div class="cargando-pagina"><div class="spinner"></div></div></div>
@@ -273,6 +274,7 @@ async function pintarAlbumes() {
     location.hash = `#/a/${data.id}`;
   };
   $('#subir-carpetas').onclick = () => elegirArchivos({ carpetas: true });
+  $('#subir-fotos').onclick = () => elegirArchivos({});
   activarSoltar(null);
 
   const { data: albumes, error } = await sb.from('albums_resumen').select('*');
@@ -450,6 +452,16 @@ async function borrarSeleccion() {
   try { await borrarFotos(fotos); aviso(`${plural(fotos.length, 'foto borrada', 'fotos borradas')}`); }
   catch { aviso('No se pudieron borrar todas las fotos'); }
   pintarAlbum(vista.album.id);
+}
+
+// Fotos sueltas (sin carpeta): se pregunta a qué álbum van, nuevo o existente
+async function subirSueltas(files) {
+  const fotos = files.filter((f) => !f.name.startsWith('.') && esImagen(f));
+  if (!fotos.length) return aviso(files.some((f) => EXT_VIDEO.test(f.name)) ? 'Solo hay vídeos: de momento la app guarda fotos' : 'No se encontraron fotos');
+  const id = await elegirAlbum(`¿A qué álbum van ${plural(fotos.length, 'esta foto', 'estas fotos')}?`);
+  if (!id) return;
+  const { data } = await sb.from('albums').select('nombre').eq('id', id).single();
+  prepararSubida([{ nombre: data?.nombre || 'Álbum', albumId: id, archivos: files }]);
 }
 
 async function elegirAlbum(titulo, excluir) {
@@ -644,7 +656,8 @@ function elegirArchivos({ carpetas = false, albumId = null, albumNombre = '' }) 
   else input.accept = 'image/*,.heic,.heif';
   input.onchange = () => {
     const archivos = [...input.files].map((f) => ({ file: f, ruta: f.webkitRelativePath || f.name }));
-    if (carpetas || !albumId) prepararCarpetas(archivos);
+    if (carpetas) prepararCarpetas(archivos);
+    else if (!albumId) subirSueltas(archivos.map((a) => a.file));
     else prepararSubida([{ nombre: albumNombre, albumId, archivos: archivos.map((a) => a.file) }]);
   };
   input.click();
@@ -708,6 +721,7 @@ function activarSoltar(destino) {
     if (entradas.length) for (const en of entradas) archivos.push(...(await leerEntrada(en)));
     else archivos = [...e.dataTransfer.files].map((f) => ({ file: f, ruta: f.name }));
     if (destino) prepararSubida([{ nombre: destino.albumNombre, albumId: destino.albumId, archivos: archivos.filter((a) => !a.ruta.split('/').some((p) => p.startsWith('.'))).map((a) => a.file) }]);
+    else if (archivos.every((a) => !a.ruta.includes('/'))) subirSueltas(archivos.map((a) => a.file));
     else prepararCarpetas(archivos);
   };
 }
@@ -727,7 +741,7 @@ async function prepararSubida(grupos) {
   const porNombre = new Map((existentes || []).map((a) => [a.nombre.trim().toLowerCase(), a.id]));
   for (const g of grupos) if (!g.albumId) g.albumId = porNombre.get(g.nombre.trim().toLowerCase()) || null;
 
-  const sencillo = grupos.length === 1 && grupos[0].albumId && vista?.album?.id === grupos[0].albumId;
+  const sencillo = grupos.length === 1 && !!grupos[0].albumId;
   const ok = await ventana({
     titulo: sencillo ? `Añadir ${plural(totalFotos, 'foto', 'fotos')}` : `Subir ${plural(totalFotos, 'foto', 'fotos')}`,
     html: `${sencillo ? `<p>Se añadirán a «${esc(grupos[0].nombre)}».</p>` : `<p>Se crearán o completarán estos álbumes:</p>
