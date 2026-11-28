@@ -458,6 +458,31 @@ async function borrarSeleccion() {
 async function subirSueltas(files) {
   const fotos = files.filter((f) => !f.name.startsWith('.') && esImagen(f));
   if (!fotos.length) return aviso(files.some((f) => EXT_VIDEO.test(f.name)) ? 'Solo hay vídeos: de momento la app guarda fotos' : 'No se encontraron fotos');
+  const modo = fotos.length < 2 ? 'uno' : await ventana({
+    titulo: `¿Cómo organizo ${plural(fotos.length, 'foto', 'fotos')}?`,
+    html: '<p>Puedo crear los álbumes solo, según la fecha en que se hizo cada foto. Las que no tengan fecha irán a «Sin fecha».</p>',
+    acciones: [
+      { texto: 'Cancelar', valor: null },
+      { texto: 'Todas a un álbum', valor: 'uno' },
+      { texto: 'Un álbum por año', valor: 'anio' },
+      { texto: 'Un álbum por mes', clase: 'primario', valor: 'mes' },
+    ],
+  });
+  if (!modo) return;
+  if (modo !== 'uno') {
+    const grupos = new Map();
+    for (let i = 0; i < fotos.length; i++) {
+      if (i % 25 === 0) aviso(`Leyendo fechas… ${i.toLocaleString('es-ES')} de ${fotos.length.toLocaleString('es-ES')}`, 60000);
+      const d = await leerFechaExif(fotos[i]);
+      const nombre = !d ? 'Sin fecha'
+        : modo === 'anio' ? String(d.getFullYear())
+        : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')} ${MESES[d.getMonth()][0].toUpperCase()}${MESES[d.getMonth()].slice(1)}`;
+      if (!grupos.has(nombre)) grupos.set(nombre, []);
+      grupos.get(nombre).push(fotos[i]);
+    }
+    $('#aviso').hidden = true;
+    return prepararSubida([...grupos].sort(([a], [b]) => a.localeCompare(b)).map(([nombre, archivos]) => ({ nombre, albumId: null, archivos })));
+  }
   const id = await elegirAlbum(`¿A qué álbum van ${plural(fotos.length, 'esta foto', 'estas fotos')}?`);
   if (!id) return;
   const { data } = await sb.from('albums').select('nombre').eq('id', id).single();
@@ -859,6 +884,16 @@ function pintarCola(texto, fin = false) {
 
 // ---------- Preparar cada foto: copias reducidas + fecha ----------
 let exifr = null;
+async function leerFechaExif(file) {
+  try {
+    exifr ||= await import('./vendor/exifr-lite.mjs');
+    const d = await exifr.parse(file);
+    const f = d?.DateTimeOriginal || d?.CreateDate || d?.DateTimeDigitized;
+    if (f instanceof Date && !isNaN(f) && f.getFullYear() > 1990) return f;
+  } catch { /* sin EXIF */ }
+  return null;
+}
+
 async function leerFecha(file) {
   try {
     exifr ||= await import('./vendor/exifr-lite.mjs');
