@@ -1087,6 +1087,13 @@ async function arrancarCola() {
   // refrescar la vista si estamos en un álbum afectado o en la portada
   const h = location.hash;
   if (!h || h === '#/' || [...cola.albumesTocados].some((id) => h.includes(id))) enrutar();
+  // Buscar caras en las fotos nuevas y etiquetar solas las de gente conocida
+  const nuevas = cola.hechas - cola.saltadas - cola.fallos.length;
+  if (!cancelada && nuevas > 0 && !cola.fallos.length) {
+    const resumen = plural(nuevas, 'foto subida', 'fotos subidas');
+    Object.assign(cola, { total: 0, hechas: 0, saltadas: 0, fallos: [], albumesTocados: new Set() });
+    caras().then((m) => m.analizarPendientes(null, resumen)).catch(() => {});
+  }
 }
 
 function pintarCola(texto, fin = false) {
@@ -1288,7 +1295,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=15');
+    const m = await import('./caras.js?v=16');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
