@@ -1,15 +1,4 @@
-/* Página pública para hojear un fotolibro compartido */
+/* Página pública para hojear un fotolibro compartido (el visor está en fotolibro.css) */
 body.ver { background: #1a1411; overflow: hidden; }
-body.ver .hojeador { position: fixed; }
-.h-titulo { flex: 1; min-width: 0; }
-.h-titulo b { display: block; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.h-titulo small { opacity: .75; font-size: .8rem; }
 .ver-vacio { min-height: 100vh; display: grid; place-items: center; text-align: center; color: #f1e9df; padding: 24px; }
 .ver-vacio h1 { font-size: 1.3rem; }
-/* En el móvil de pie: una página cada vez, deslizando */
-.pasar { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-.pasar::-webkit-scrollbar { display: none; }
-.pasar .pg { flex: 0 0 100%; scroll-snap-align: center; display: grid; place-items: center; padding: 8px 14px; }
-.pasar img { max-width: 100%; max-height: calc(100vh - 140px); box-shadow: 0 6px 24px rgba(0,0,0,.45); background: #fff; }
-.h-pie { text-align: center; padding: 6px 12px calc(10px + var(--seguro-abajo)); font-size: .78rem; opacity: .7; }
-.h-cara img { width: 100%; height: 100%; display: block; object-fit: cover; }
