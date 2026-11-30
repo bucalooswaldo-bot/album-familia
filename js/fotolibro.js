@@ -4,7 +4,8 @@
 // Todo se hace en el navegador; el libro se guarda en este dispositivo.
 
 import { CONFIG } from './config.js';
-import { hojear } from './hojear.js?v=27';
+import { hojear } from './hojear.js?v=28';
+import { MUSICAS, musicaDelTema } from './musica.js?v=28';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const may = (t) => t ? t[0].toUpperCase() + t.slice(1) : t;
@@ -208,7 +209,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=27'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=28'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
@@ -1015,6 +1016,7 @@ export function crearFotolibro(ctx) {
           <button class="btn primario" id="descargar">${I.bajar} Descargar para imprimir</button>
           <button class="btn" id="compartir">💬 Compartir</button>
           <button class="btn" id="ver-libro">📖 Ver como libro</button>
+          <button class="btn" id="video">🎬 Vídeo con música</button>
           <button class="btn" id="anadir-pagina">${I.mas} Añadir página</button>
           <button class="btn" id="elegir-fotos">${I.foto} Fotos</button>
           <button class="btn" id="rehacer">🎲 Otra composición</button>
@@ -1028,6 +1030,7 @@ export function crearFotolibro(ctx) {
     $('#descargar').onclick = descargar;
     $('#compartir').onclick = compartir;
     $('#ver-libro').onclick = () => verLibro();
+    $('#video').onclick = dialogoVideo;
     $('#anadir-pagina').onclick = () => {
       // al final, antes de la página de despedida si la hay
       const ps = ed.libro.paginas;
@@ -1059,7 +1062,14 @@ export function crearFotolibro(ctx) {
     return medias.get(id);
   }
 
-  function verLibro(desde = 0) {
+  // música elegida para este libro (la canción propia solo vive mientras la app está abierta)
+  const musicaLibro = (libro) => ({
+    estilo: libro.musica === 'propia' ? (ed.cancion ? 'propia' : musicaDelTema(libro.tema)) : (libro.musica || musicaDelTema(libro.tema)),
+    cancion: libro.musica === 'propia' ? ed.cancion : null,
+    segundos: libro.segundos || 3.5,
+  });
+
+  function verLibro(desde = 0, reproducir = false) {
     const { libro } = ed;
     const n = libro.paginas.length;
     const dibujar = (c, p, ancho, fotos) => {
@@ -1081,7 +1091,132 @@ export function crearFotolibro(ctx) {
         ps.forEach((p) => { const c = caraDe(p)?.querySelector('canvas'); if (c) { dibujar(c, p, ancho, altas); buenas.set(p, ancho); } });
       },
       alCerrar: () => {},
+      musica: () => musicaLibro(libro),
+      reproducir,
     });
+  }
+
+  async function dialogoVideo() {
+    const { libro } = ed;
+    const { formatoVideo } = await import('./video.js?v=28');
+    const puedeGrabar = !!formatoVideo();
+    let estilo = libro.musica || musicaDelTema(libro.tema), segundos = libro.segundos || 3.5;
+    const opciones = Object.entries(MUSICAS).map(([k, v]) => [k, v]);
+    opciones.splice(3, 0, ['propia', '🎵 Una canción mía']);
+    const duracion = () => {
+      const s = Math.round(2.4 + Math.floor(libro.paginas.length / 2) * segundos + 3);
+      return s < 60 ? `${s} segundos` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+    };
+    const guardarEleccion = () => { libro.musica = estilo; libro.segundos = segundos; guardar(); };
+    await ventana({
+      titulo: 'Vídeo con música',
+      html: `<p>Las páginas se pasan solas, doblándose, mientras suena la música.</p>
+        <p class="nota" style="margin:12px 0 6px;font-weight:600">Música</p>
+        <div class="chips-años" id="v-musica">${opciones.map(([k, v]) => `<button class="chip-año" data-m="${k}">${esc(v)}</button>`).join('')}</div>
+        <input type="file" id="v-cancion" accept="audio/*" hidden>
+        <p class="nota" id="v-cancion-nombre" hidden></p>
+        <p class="nota" style="margin:12px 0 6px;font-weight:600">Velocidad</p>
+        <div class="chips-años" id="v-vel">${[[2.5, 'Rápido'], [3.5, 'Normal'], [5, 'Lento']].map(([k, v]) => `<button class="chip-año" data-s="${k}">${v}</button>`).join('')}</div>
+        <p class="nota" id="v-dur"></p>
+        ${puedeGrabar ? '' : '<p class="nota">Este navegador no puede grabar vídeo. Prueba desde Chrome o desde el iPhone con Safari.</p>'}`,
+      acciones: [
+        { texto: 'Cerrar', valor: null },
+        { texto: '▶ Verlo ahora', valor: () => { guardarEleccion(); verLibro(0, true); return 'ver'; } },
+        ...(puedeGrabar ? [{ texto: 'Descargar vídeo', clase: 'primario', valor: () => {
+          guardarEleccion();
+          // el sonido tiene que arrancar en el mismo toque
+          const ac = new (window.AudioContext || window.webkitAudioContext)();
+          ac.resume?.();
+          grabarVideo(ac);
+          return 'video';
+        } }] : []),
+      ],
+      alAbrir: (v) => {
+        const marcar = () => {
+          v.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('activo', b.dataset.m === estilo));
+          v.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('activo', +b.dataset.s === segundos));
+          v.querySelector('#v-dur').textContent = `El vídeo durará unos ${duracion()}.`;
+          const nom = v.querySelector('#v-cancion-nombre');
+          nom.hidden = estilo !== 'propia';
+          nom.textContent = ed.cancion ? `Canción: ${ed.cancion.name}` : 'Elige una canción de tu móvil o de tu ordenador.';
+        };
+        v.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
+          estilo = b.dataset.m;
+          if (estilo === 'propia') v.querySelector('#v-cancion').click();
+          marcar();
+        }));
+        v.querySelector('#v-cancion').onchange = (e) => { const f = e.target.files[0]; if (f) ed.cancion = f; marcar(); };
+        v.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { segundos = +b.dataset.s; marcar(); }));
+        marcar();
+      },
+    });
+  }
+
+  async function grabarVideo(ac) {
+    const { libro } = ed;
+    const { hacerVideo } = await import('./video.js?v=28');
+    const m = musicaLibro(libro);
+    const control = { parar: false };
+    const capa = document.createElement('div');
+    capa.className = 'velo';
+    capa.innerHTML = `<div class="ventana ventana-video" role="dialog" aria-modal="true" aria-label="Grabando el vídeo">
+      <h2>Haciendo el vídeo</h2>
+      <canvas id="v-vista" width="640" height="360"></canvas>
+      <p id="v-estado"><b>Preparando las páginas…</b></p>
+      <div class="progreso"><div id="v-barra" style="width:0"></div></div>
+      <p class="nota">No cierres la app ni apagues la pantalla hasta que termine.</p>
+      <div class="acciones" id="v-acciones"><button class="btn" id="v-parar">Parar</button></div>
+    </div>`;
+    document.body.appendChild(capa);
+    const q = (s) => capa.querySelector(s);
+    q('#v-parar').onclick = () => { control.parar = true; };
+    mantenerDespierto(true);
+    try {
+      await cargarFuentes();
+      await cargarMinis(libro, libro.paginas.flatMap((p) => p.fotos));
+      const lienzo = document.createElement('canvas');
+      const { blob, ext } = await hacerVideo({
+        n: libro.paginas.length, asp: libro.formato.ancho / libro.formato.alto,
+        estilo: m.estilo === 'propia' ? 'ninguna' : m.estilo, cancion: m.cancion, segundos: m.segundos,
+        vista: q('#v-vista'), control, ac,
+        pagina: async (p, w) => {
+          const pag = libro.paginas[p];
+          const grandes = new Map();
+          await enParalelo(pag.fotos, 3, async (id) => { try { grandes.set(id, await media(id)); } catch {} });
+          const px = w / libro.formato.ancho;
+          lienzo.width = Math.round(w); lienzo.height = Math.round(libro.formato.alto * px);
+          dibujarPagina(lienzo.getContext('2d'), libro, pag, px, (id) => grandes.get(id) || getMini(id), getMini, { sangrado: 0 });
+          return lienzo;
+        },
+        alProgreso: (fase, f) => {
+          q('#v-estado').innerHTML = fase === 'paginas' ? `<b>Preparando las páginas…</b>` : `<b>Grabando…</b> ${Math.round(f * 100)}%`;
+          q('#v-barra').style.width = `${Math.round((fase === 'paginas' ? f * 0.15 : 0.15 + f * 0.85) * 100)}%`;
+        },
+      });
+      const nombre = `${libro.titulo.replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) || 'fotolibro'}.${ext}`;
+      const archivo = new File([blob], nombre, { type: blob.type });
+      const url = URL.createObjectURL(blob);
+      q('h2').textContent = '¡Vídeo listo!';
+      q('#v-estado').innerHTML = `<b>${esc(nombre)}</b> · ${(blob.size / 1048576).toFixed(1)} MB`;
+      q('#v-barra').style.width = '100%';
+      q('.nota').textContent = ext === 'webm' ? 'Se puede mandar por WhatsApp y verlo en el móvil o en el ordenador.' : 'Se puede mandar por WhatsApp, subirlo a redes o verlo en la tele.';
+      const vid = document.createElement('video');
+      vid.src = url; vid.controls = true; vid.playsInline = true; vid.className = 'v-video';
+      q('#v-vista').replaceWith(vid);
+      const compartible = navigator.canShare?.({ files: [archivo] });
+      q('#v-acciones').innerHTML = `<button class="btn" id="v-cerrar">Cerrar</button>
+        <a class="btn ${compartible ? '' : 'primario'}" id="v-guardar" href="${url}" download="${esc(nombre)}">${I.bajar} Guardar</a>
+        ${compartible ? '<button class="btn primario" id="v-compartir">💬 Compartir</button>' : ''}`;
+      q('#v-guardar').download = nombre;
+      q('#v-cerrar').onclick = () => { capa.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+      if (compartible) q('#v-compartir').onclick = () => navigator.share({ files: [archivo], title: libro.titulo }).catch(() => {});
+    } catch (e) {
+      capa.remove();
+      if (e.message !== 'parado') { console.error(e); aviso('No se pudo hacer el vídeo en este dispositivo.', 5000); }
+    } finally {
+      mantenerDespierto(false);
+      ac.close?.().catch?.(() => {});
+    }
   }
 
   function guardar() { if (!guardarLibro(ed.libro)) aviso('No se pudo guardar en este dispositivo', 4000); }
@@ -1680,7 +1815,10 @@ export function crearFotolibro(ctx) {
         const sobran = (data || []).filter((x) => /^p(\d+)\.jpg$/.test(x.name) && +x.name.slice(1, 4) > n).map((x) => `${token}/${x.name}`);
         if (sobran.length) await sb.storage.from(CUBO_COMPARTIDOS).remove(sobran);
       } catch { /* no pasa nada */ }
-      const datos = { titulo: libro.titulo, ancho: f.ancho, alto: f.alto, paginas: n, version: sello, creado: new Date().toISOString() };
+      const datos = {
+        titulo: libro.titulo, ancho: f.ancho, alto: f.alto, paginas: n, version: sello, creado: new Date().toISOString(),
+        musica: !libro.musica || libro.musica === 'propia' ? musicaDelTema(libro.tema) : libro.musica, segundos: libro.segundos || 3.5,
+      };
       await subirArchivo(`${token}/libro.json`, new Blob([JSON.stringify(datos)], { type: 'application/json' }), 'application/json');
       libro.compartido = { token, fecha: new Date().toISOString() };
       guardar();
