@@ -2,12 +2,29 @@
 // "Noche de paz" (Gruber, 1818) es de dominio público; las otras dos melodías son propias.
 // También puede sonar una canción del propio móvil (un archivo de audio).
 
+// Canciones de Pixabay (licencia de Pixabay: se pueden usar dentro de la app y en vídeos), en musica/
+export const CANCIONES_PIXABAY = {
+  pop: { nombre: 'Pop para bailar', autor: 'audiocopper' },
+  divertida: { nombre: 'Divertida', autor: 'danyvin' },
+  latina: { nombre: 'Latina', autor: '99instrumentals' },
+  paseo: { nombre: 'Paseo tranquilo', autor: '9jackjack8' },
+  ligera: { nombre: 'Ligera', autor: 'starostin' },
+  'de-la-mano': { nombre: 'De la mano', autor: 'luminewave' },
+  clasica: { nombre: 'Clásica', autor: 'starostin' },
+  epica: { nombre: 'Épica', autor: 'viacheslavstarostin' },
+  rock: { nombre: 'Rock', autor: 'viacheslavstarostin' },
+  dubstep: { nombre: 'Dubstep', autor: 'miromaxmusic' },
+  maquinas: { nombre: 'Electrónica', autor: 'luminewave' },
+  suspense: { nombre: 'Suspense', autor: 'cloudsystem' },
+  'navidad-campanas': { nombre: 'Campanas de Navidad', autor: 'mickeyscat' },
+};
+export const MUSICAS_APP = { alegre: 'Alegre', emotiva: 'Emotiva', navidad: 'Noche de paz' };
 export const MUSICAS = {
-  alegre: 'Alegre',
-  emotiva: 'Emotiva',
-  navidad: 'Navidad · Noche de paz',
+  ...MUSICAS_APP,
+  ...Object.fromEntries(Object.entries(CANCIONES_PIXABAY).map(([k, v]) => [k, v.nombre])),
   ninguna: 'Sin música',
 };
+const urlCancion = (k) => new URL(`../musica/${k}.mp3`, import.meta.url).href;
 const POR_TEMA = { cumple: 'alegre', aniversario: 'emotiva', felicitacion: 'navidad', anio: 'alegre', historia: 'emotiva', clasico: 'emotiva' };
 export const musicaDelTema = (tema) => POR_TEMA[tema] || 'emotiva';
 
@@ -133,6 +150,16 @@ export function crearMusica(estilo, { ac, salidas, cancion } = {}) {
   general.gain.value = 0;
   (salidas || [ac.destination]).forEach((s) => general.connect(s));
   let audio = null, reloj = null, url = null;
+  // canción en archivo (la del dispositivo o una de las de Pixabay): se prepara ya
+  const fuente = cancion ? (url = URL.createObjectURL(cancion)) : CANCIONES_PIXABAY[estilo] ? urlCancion(estilo) : null;
+  let listo = Promise.resolve();
+  if (fuente) {
+    audio = new Audio();
+    audio.preload = 'auto'; audio.loop = true; audio.src = fuente;
+    ac.createMediaElementSource(audio).connect(general);
+    listo = new Promise((ok) => { audio.addEventListener('canplaythrough', ok, { once: true }); audio.addEventListener('error', ok, { once: true }); setTimeout(ok, 6000); });
+    audio.load();
+  }
 
   function empezar() {
     ac.resume?.();
@@ -140,14 +167,7 @@ export function crearMusica(estilo, { ac, salidas, cancion } = {}) {
     general.gain.cancelScheduledValues(t);
     general.gain.setValueAtTime(0, t);
     general.gain.linearRampToValueAtTime(0.9, t + 0.6);
-    if (cancion) {
-      url = URL.createObjectURL(cancion);
-      audio = new Audio(url);
-      audio.loop = true;
-      ac.createMediaElementSource(audio).connect(general);
-      audio.play().catch(() => {});
-      return;
-    }
+    if (audio) { audio.currentTime = 0; audio.play().catch(() => {}); return; }
     const c = CANCIONES[estilo];
     if (!c) return;
     const { notas, largo } = partitura(c);
@@ -180,12 +200,12 @@ export function crearMusica(estilo, { ac, salidas, cancion } = {}) {
     general.gain.linearRampToValueAtTime(0, t + fundido);
     setTimeout(() => {
       clearInterval(reloj);
-      if (audio) { audio.pause(); audio.src = ''; }
+      if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
       if (url) URL.revokeObjectURL(url);
       general.disconnect();
       if (propio) ac.close?.();
     }, fundido * 1000 + 100);
   }
 
-  return { empezar, parar, ac };
+  return { empezar, parar, ac, listo };
 }

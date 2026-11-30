@@ -2,7 +2,7 @@
 // Se graba en el propio navegador (MediaRecorder) a partir de un lienzo: MP4 donde se puede
 // (iPhone, Chrome reciente) y WebM en el resto.
 import { PageFlip } from './vendor/page-flip.module.js';
-import { crearMusica } from './musica.js?v=28';
+import { crearMusica } from './musica.js?v=29';
 
 const ANCHO = 1280, ALTO = 720;
 
@@ -97,6 +97,7 @@ export async function hacerVideo({ n, asp, pagina, estilo, cancion, segundos = 3
   const terminado = new Promise((ok) => (grabadora.onstop = ok));
   const espera = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
 
+  await musica?.listo;
   try {
     grabadora.start(1000);
     musica?.empezar();
