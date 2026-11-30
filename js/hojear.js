@@ -102,6 +102,26 @@ export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dent
     caja.style.minWidth = '0'; caja.style.minHeight = '0';
     libro.loadFromHTML(paginas);
     libro.on('flip', (e) => { actual = e.data; colocar(); });
+    // con ratón: cuando la esquina se levanta al pasar por encima, la hoja sigue al ratón
+    // sin tener que pulsar, y al cruzar el lomo termina de pasar sola
+    let guiada = null;
+    const posLibro = (e) => { const r = caja.querySelector('.stf__block').getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const soltar = (pos) => { if (guiada) { guiada = null; libro.userStop(pos); } };
+    caja.addEventListener('mousemove', (e) => {
+      if (e.buttons || movil()) return;
+      const pos = posLibro(e), b = libro.getRender().getRect(), lomo = b.left + b.pageWidth;
+      if (!guiada) {
+        if (libro.getState() !== 'fold_corner') return;
+        guiada = { adelante: pos.x > lomo };
+        libro.startUserTouch(pos);
+        return;
+      }
+      const fuera = pos.y < b.top - 10 || pos.y > b.top + b.height + 10 || pos.x > b.left + b.width + 10 || pos.x < b.left - 10;
+      const cruza = guiada.adelante ? pos.x < lomo - b.pageWidth * 0.08 : pos.x > lomo + b.pageWidth * 0.08;
+      if (fuera || cruza) soltar(pos);
+    });
+    caja.addEventListener('mousedown', () => { guiada = null; });
+    caja.addEventListener('mouseleave', (e) => soltar(posLibro(e)));
     // un toque rápido con el dedo también pasa la hoja (la librería solo lo hace al arrastrar);
     // se dobla por arriba o por abajo según dónde se toque
     let toque = null;
@@ -138,7 +158,7 @@ export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dent
     $('.h-barra i').style.width = `${Math.round(hecho * 100)}%`;
     $('#h-pista').textContent = actual > 0 ? ''
       : movil() ? (modo === 'una' ? 'Arrastra la esquina de la hoja o toca un lado para pasar' : 'Arrastra una esquina para pasar · toca fuera del libro para ver los botones')
-      : 'Arrastra una esquina o toca un lado del libro para pasar';
+      : 'Pasa el ratón por una esquina y llévala al otro lado, o toca un lado del libro';
     $('#h-ant').disabled = actual === 0;
     $('#h-sig').disabled = (modo === 'una' || actual === 0 ? actual : actual + 1) >= n - 1;
     if (mejorar) { clearTimeout(colocar.t); colocar.t = setTimeout(() => velo.isConnected && mejorar(aLaVista(), caraDe, ancho()), 350); }
