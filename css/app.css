@@ -289,3 +289,22 @@ img { display: block; }
 .visor.dibujo .capa-caras .caja { pointer-events: none; opacity: .5; }
 .aviso { pointer-events: none; }
 .caja.ignorada { border-style: dotted; border-color: rgba(255,255,255,.45); } .caja.ignorada span { background: rgba(0,0,0,.45); color: rgba(255,255,255,.8); font-weight: 500; }
+
+/* Presentación de un álbum */
+.presentacion { position: fixed; inset: 0; z-index: 60; background: #1a1411; color: #fff; }
+.presentacion canvas { width: 100%; height: 100%; display: block; }
+.pr-arriba { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: calc(10px + var(--seguro-arriba)) 12px 22px 18px; background: linear-gradient(rgba(0,0,0,.55), transparent); transition: opacity .4s; }
+.pr-arriba b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-arriba span { font-size: .85rem; opacity: .8; }
+.presentacion .btn { background: rgba(255,255,255,.14); border-color: transparent; color: #fff; }
+.presentacion.limpio .pr-arriba { opacity: 0; pointer-events: none; }
+.pr-grabando { position: absolute; left: 50%; bottom: calc(16px + var(--seguro-abajo)); transform: translateX(-50%); background: rgba(0,0,0,.6); border-radius: 14px; padding: 10px 16px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .9rem; }
+.pr-grabando b { color: #ff8a80; }
+.pr-grabando small { opacity: .75; }
+.pr-listo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; background: #1a1411; }
+.pr-listo video { width: min(100%, 720px); aspect-ratio: 16 / 9; background: #000; border-radius: 12px; }
+.pr-listo .acciones { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.pr-listo a.btn { text-decoration: none; }
+.presentacion-opciones, .ventana .chips-años { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.ventana .chip-año { border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-weight: 600; font: inherit; font-weight: 600; }
+.ventana .chip-año.activo { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
