@@ -2,3 +2,12 @@
 body.ver { background: #1a1411; overflow: hidden; }
 .ver-vacio { min-height: 100vh; display: grid; place-items: center; text-align: center; color: #f1e9df; padding: 24px; }
 .ver-vacio h1 { font-size: 1.3rem; }
+
+/* Presentación compartida: portada con el botón para empezar (el sonido necesita un toque) */
+@font-face { font-family: "Dancing Script"; font-weight: 600; font-display: swap; src: url(../js/vendor/fuentes/dancing-script-latin-600-normal.woff2) format("woff2"); }
+.ver-pres { background: radial-gradient(circle at 50% 45%, #6b4f3a, #3a2a20 60%, #1d1510); }
+.ver-pres .ver-pre { text-transform: uppercase; letter-spacing: .14em; font-size: .78rem; opacity: .7; margin: 0 0 6px; }
+.ver-pres h1 { font-family: "Dancing Script", Georgia, serif; font-weight: 600; font-size: clamp(2.4rem, 9vw, 4.5rem); line-height: 1.1; margin: 0 0 8px; }
+.ver-pres .ver-datos { opacity: .8; margin: 0 0 26px; }
+.ver-pres .btn.grande { font-size: 1.15rem; padding: 14px 28px; border-radius: 999px; }
+.ver-pres small { display: block; margin-top: 30px; opacity: .55; }

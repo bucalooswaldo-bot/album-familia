@@ -1,6 +1,6 @@
 // Presentación de un álbum: las fotos pasan solas, con transiciones, el efecto Ken Burns
 // (la foto se mueve y se acerca despacio) y música. También se puede guardar como vídeo.
-import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica } from './musica.js?v=30';
+import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica } from './musica.js?v=31';
 
 const TRANSICIONES = { fundido: 'Fundido', deslizar: 'Deslizar', acercar: 'Acercar', azar: 'Variadas', ninguna: 'Sin transición' };
 const VELOCIDADES = [[3, 'Rápida'], [5, 'Normal'], [7, 'Lenta']];
@@ -12,7 +12,12 @@ const azar = (a, b) => a + Math.random() * (b - a);
 const suave = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const mezclar = (xs) => { for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; } return xs; };
 
-export function crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, mantenerDespierto }) {
+const COMPARTIDAS = 'album-presentaciones-compartidas';
+const CUBO_COMPARTIDOS = 'compartidos';
+const DIEZ_AÑOS = 10 * 365 * 24 * 3600;
+
+// sb y ventana pueden faltar en la página pública (ver.html), que solo usa empezar()
+export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsFirmadas, mantenerDespierto, bucket = 'fotos' }) {
   let cancionPropia = null;
 
   function leerPrefs() {
@@ -33,7 +38,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, ma
 
   // ---------- Diálogo de opciones ----------
   async function abrir(album) {
-    const { formatoVideo } = await import('./video.js?v=30');
+    const { formatoVideo } = await import('./video.js?v=31');
     const puedeGrabar = !!formatoVideo();
     const p = leerPrefs();
     const n = album.num_fotos || 0;
@@ -66,7 +71,8 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, ma
         <div class="chips-años">${chips([['si', '✨ Fotos que se mueven y se acercan'], ['no', 'Quietas']], 'k')}</div>
         <p class="nota" style="margin:12px 0 6px;font-weight:600">Velocidad y orden</p>
         <div class="chips-años">${chips(VELOCIDADES, 's')}${chips([['fecha', 'Por fecha'], ['azar', 'Al azar']], 'o')}</div>
-        <p class="nota" id="p-dur"></p>`,
+        <p class="nota" id="p-dur"></p>
+        ${sb ? '<button class="btn" id="p-compartir" style="margin-top:8px;width:100%">🔗 Compartir por enlace (WhatsApp…)</button>' : ''}`,
       acciones: [
         { texto: 'Cerrar', valor: () => { callar(); guardarPrefs(p); return null; } },
         ...(puedeGrabar ? [{ texto: 'Guardar vídeo', valor: () => {
@@ -82,7 +88,8 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, ma
           return 'ver';
         } },
       ],
-      alAbrir: (v) => {
+      alAbrir: (v, cerrarV) => {
+        v.querySelector('#p-compartir')?.addEventListener('click', () => { callar(); guardarPrefs(p); cerrarV(null); compartir(album, p); });
         const marcar = () => {
           v.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('activo', b.dataset.m === p.musica));
           v.querySelectorAll('[data-t]').forEach((b) => b.classList.toggle('activo', b.dataset.t === p.transicion));
@@ -197,10 +204,10 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, ma
   }
 
   // ---------- Reproducir (y grabar) ----------
-  async function empezar(album, p, { grabar = false, ac } = {}) {
+  async function empezar(album, p, { grabar = false, ac, alTerminar } = {}) {
     aviso('Preparando la presentación…', 2500);
     let fotos;
-    try { fotos = await fotosDelAlbum(album.id); } catch { aviso('No se pudieron cargar las fotos'); return; }
+    try { fotos = album.fotos ? [...album.fotos] : await fotosDelAlbum(album.id); } catch { aviso('No se pudieron cargar las fotos'); return; }
     if (!fotos.length) { aviso('El álbum no tiene fotos'); return; }
     if (p.orden === 'azar') mezclar(fotos);
     try { const f = new FontFace('Dancing Script', 'url(js/vendor/fuentes/dancing-script-latin-600-normal.woff2)', { weight: '600' }); await f.load(); document.fonts.add(f); } catch {}
@@ -243,7 +250,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, ma
     // grabadora
     let grabadora = null, trozos = [], formato = null;
     if (grabar) {
-      const { formatoVideo } = await import('./video.js?v=30');
+      const { formatoVideo } = await import('./video.js?v=31');
       formato = formatoVideo();
       const flujo = lienzo.captureStream(30);
       if (musica) destino.stream.getAudioTracks().forEach((t) => flujo.addTrack(t));
@@ -274,6 +281,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, ma
         velo.remove();
         if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
         setTimeout(() => ac?.close?.().catch?.(() => {}), 1000);
+        alTerminar?.();
       }
       for (let i = 0; i < n; i++) carga.soltar(i);
     };
@@ -371,5 +379,107 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, ma
     }
   }
 
-  return { abrir };
+  // ---------- Compartir por enlace ----------
+  // No se copian fotos: el enlace guarda unos permisos de lectura de larga duración de las
+  // copias que ya están en la app, más los ajustes elegidos. Así no ocupa espacio.
+  const leerComp = () => { try { return JSON.parse(localStorage.getItem(COMPARTIDAS) || '{}'); } catch { return {}; } };
+  const guardarComp = (x) => { try { localStorage.setItem(COMPARTIDAS, JSON.stringify(x)); } catch {} };
+  const enlace = (token) => new URL(`ver.html#${token}`, location.href.split('#')[0]).href;
+
+  async function compartir(album, p) {
+    const todas = leerComp();
+    const ya = todas[album.id];
+    const nota = p.musica === 'propia' ? '<p class="nota">Tu canción no se puede mandar por enlace: sonará «Pop para bailar». Si prefieres otra, elígela en la presentación y actualiza.</p>' : '';
+    const r = await ventana({
+      titulo: 'Compartir la presentación',
+      html: ya
+        ? `<p>Esta presentación ya está compartida. Puedes volver a mandar el enlace o actualizarla (con las fotos nuevas o la música y transiciones que tengas elegidas ahora).</p>
+           <input class="campo" readonly value="${esc(enlace(ya.token))}" onclick="this.select()">
+           <ul class="lista-sel">
+             <li class="clic" data-op="enviar"><span><b>Mandar el enlace</b><br><small>Por WhatsApp o como quieras.</small></span></li>
+             <li class="clic" data-op="subir"><span><b>Actualizar</b><br><small>El enlace sigue siendo el mismo.</small></span></li>
+             <li class="clic" data-op="quitar"><span><b style="color:var(--peligro)">Dejar de compartir</b><br><small>El enlace deja de funcionar para todos.</small></span></li>
+           </ul>${nota}`
+        : `<p>Se crea un enlace para que <b>cualquiera que lo reciba</b> vea la presentación de «${esc(album.nombre)}» en el móvil, el ordenador o la tele, con la música y las transiciones que has elegido. Sin cuenta ni contraseña.</p>
+           <p>Solo se ven las fotos de este álbum. El enlace es secreto y lo puedes anular cuando quieras. No ocupa espacio extra.</p>${nota}`,
+      acciones: ya ? [{ texto: 'Cerrar', valor: null }] : [{ texto: 'Cancelar', valor: null }, { texto: 'Crear el enlace', clase: 'primario', valor: 'subir' }],
+      alAbrir: (v, cerrar) => v.querySelectorAll('[data-op]').forEach((li) => (li.onclick = () => cerrar(li.dataset.op))),
+    });
+    if (r === 'enviar') return mandarEnlace(album, ya.token);
+    if (r === 'quitar') {
+      if (confirmar && !(await confirmar('¿Dejar de compartir?', 'Quien tenga el enlace ya no podrá ver la presentación.', 'Dejar de compartir'))) return;
+      try {
+        const { error } = await sb.storage.from(CUBO_COMPARTIDOS).remove([`${ya.token}/libro.json`]);
+        if (error) throw error;
+        delete todas[album.id]; guardarComp(todas); aviso('Enlace anulado');
+      } catch (e) { console.error(e); aviso('No se pudo anular. Comprueba la conexión.', 5000); }
+      return;
+    }
+    if (r === 'subir') {
+      const token = await subir(album, p, ya?.token);
+      if (token) mandarEnlace(album, token);
+    }
+  }
+
+  async function subir(album, p, token) {
+    token = token || (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '').slice(0, 40);
+    aviso('Preparando el enlace…', 3000);
+    try {
+      const fotos = await fotosDelAlbum(album.id);
+      if (!fotos.length) { aviso('El álbum no tiene fotos'); return null; }
+      const rutas = fotos.map((f) => f.ruta_media || f.ruta_mini);
+      const urls = new Map();
+      for (let i = 0; i < rutas.length; i += 200) {
+        const { data, error } = await sb.storage.from(bucket).createSignedUrls(rutas.slice(i, i + 200), DIEZ_AÑOS);
+        if (error) throw error;
+        data.forEach((d) => d.signedUrl && urls.set(d.path, d.signedUrl));
+      }
+      const datos = {
+        tipo: 'presentacion', titulo: album.nombre, fechas: album.fechas || '', version: Date.now(), creado: new Date().toISOString(),
+        musica: p.musica === 'propia' ? 'pop' : p.musica, transicion: p.transicion, movimiento: p.movimiento, segundos: p.segundos, orden: p.orden,
+        fotos: rutas.map((r) => urls.get(r)).filter(Boolean),
+      };
+      const blob = new Blob([JSON.stringify(datos)], { type: 'application/json' });
+      const { error } = await sb.storage.from(CUBO_COMPARTIDOS).upload(`${token}/libro.json`, blob, { contentType: 'application/json', cacheControl: '60', upsert: true });
+      if (error) {
+        if (/bucket not found|not found/i.test(error.message || '') || error.statusCode === '404') {
+          await ventana({ titulo: 'Falta un paso en Supabase', html: '<p>Para poder compartir hay que pegar una vez el archivo <b>pegar_compartir_en_supabase.sql</b> en el SQL Editor de Supabase. Cuando esté, vuelve a pulsar Compartir.</p>' });
+          return null;
+        }
+        throw error;
+      }
+      const todas = leerComp(); todas[album.id] = { token, fecha: new Date().toISOString() }; guardarComp(todas);
+      return token;
+    } catch (e) {
+      console.error(e);
+      aviso('No se pudo compartir. Comprueba la conexión y vuelve a intentarlo.', 5000);
+      return null;
+    }
+  }
+
+  async function mandarEnlace(album, token) {
+    const url = enlace(token);
+    const texto = `🎬 ${album.nombre}`;
+    await ventana({
+      titulo: '¡Listo para compartir!',
+      html: `<p>Cualquiera con este enlace puede ver la presentación:</p>
+        <input class="campo" id="enlace-pres" readonly value="${esc(url)}">
+        <div class="fila-botones" style="margin-top:12px">
+          <a class="btn primario" href="https://wa.me/?text=${encodeURIComponent(`${texto}\n${url}`)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          ${navigator.share ? '<button class="btn" id="por-otros">Otras apps…</button>' : ''}
+          <button class="btn" id="copiar-enlace">Copiar enlace</button>
+          <a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Verlo</a>
+        </div>`,
+      acciones: [{ texto: 'Cerrar', valor: null }],
+      alAbrir: (v) => {
+        v.querySelector('#enlace-pres').onclick = (e) => e.target.select();
+        v.querySelector('#copiar-enlace').onclick = async () => {
+          try { await navigator.clipboard.writeText(url); aviso('Enlace copiado'); } catch { v.querySelector('#enlace-pres').select(); document.execCommand?.('copy'); aviso('Enlace copiado'); }
+        };
+        v.querySelector('#por-otros')?.addEventListener('click', () => navigator.share({ title: album.nombre, text: texto, url }).catch(() => {}));
+      },
+    });
+  }
+
+  return { abrir, empezar };
 }
