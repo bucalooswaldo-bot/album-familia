@@ -672,6 +672,7 @@ function cerrarVisor() {
 
 async function abrirVisor(i) {
   cerrarVisor();
+  visorConCaras = false;
   const el = document.createElement('div');
   el.className = 'visor';
   el.innerHTML = `
@@ -713,7 +714,6 @@ async function abrirVisor(i) {
       el.querySelector('[data-a=caras]').classList.toggle('activa-caras', visorConCaras);
       el.querySelector('[data-a=marcar]').hidden = !visorConCaras;
       modoDibujo(false);
-      try { localStorage.setItem('album-visor-caras', visorConCaras ? '1' : ''); } catch {}
       pintarCajas(f, visor.i);
     }
     if (a === 'ant') mostrar(visor.i - 1);
@@ -775,7 +775,7 @@ async function abrirVisor(i) {
   mostrar(i);
 }
 
-let visorConCaras = (() => { try { return !!localStorage.getItem('album-visor-caras'); } catch { return false; } })();
+let visorConCaras = false; // las caras solo se enseñan al pulsar «Caras» (y se apagan al cerrar la foto)
 
 function colocarCapa() {
   if (!visor) return;
@@ -1327,7 +1327,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=20');
+    const m = await import('./caras.js?v=21');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
