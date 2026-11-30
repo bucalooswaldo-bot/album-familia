@@ -4,7 +4,7 @@
 // Todo se hace en el navegador; el libro se guarda en este dispositivo.
 
 import { CONFIG } from './config.js';
-import { hojear } from './hojear.js?v=26';
+import { hojear } from './hojear.js?v=27';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const may = (t) => t ? t[0].toUpperCase() + t.slice(1) : t;
@@ -208,7 +208,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=26'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=27'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
