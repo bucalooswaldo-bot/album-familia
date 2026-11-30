@@ -143,3 +143,11 @@
 .hoja-acc .btn { width: 32px !important; min-height: 32px; padding: 0; background: rgba(255,255,255,.94); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
 .hoja-acc .btn svg { width: 17px; height: 17px; }
 .hoja-acc [data-menos] { color: var(--peligro); }
+
+/* Reproducir con música */
+.hojeador .h-play { background: #f0c27a; color: #2b2420; }
+.hojeador .h-play:hover { background: #f5d39a; }
+.hojeador.sonando .h-play { background: rgba(255,255,255,.12); color: #fff; }
+.hojeador .h-play svg { width: 20px; height: 20px; }
+.ventana-video canvas, .ventana-video .v-video { width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; display: block; margin: 6px 0 10px; }
+.ventana-video a.btn { text-decoration: none; }

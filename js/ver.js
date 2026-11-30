@@ -1,7 +1,7 @@
 // Página pública: hojear un fotolibro compartido por enlace (ver.html#código).
 // Solo lee las páginas ya montadas del almacén público "compartidos"; no necesita cuenta.
 import { CONFIG } from './config.js';
-import { hojear } from './hojear.js?v=27';
+import { hojear } from './hojear.js?v=28';
 
 const raiz = document.getElementById('ver');
 const token = location.hash.replace(/^#/, '').replace(/[^a-z0-9]/gi, '');
@@ -25,6 +25,7 @@ async function iniciar() {
   hojear({
     titulo: libro.titulo, n: libro.paginas, asp: libro.ancho / libro.alto, dentro: raiz,
     pie: 'Hecho con el Álbum de la familia',
+    musica: () => ({ estilo: libro.musica || 'emotiva', segundos: libro.segundos || 3.5 }),
     cara: (p, el) => { if (!el.firstChild) el.innerHTML = `<img src="${src(p)}" alt="Página ${p + 1}" decoding="async">`; },
   });
 }

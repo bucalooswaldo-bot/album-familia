@@ -6,6 +6,7 @@
 //  - Móvil tumbado u ordenador: el libro abierto; en el móvil ocupa toda la pantalla
 //    y los textos y botones se esconden para no tapar nada.
 import { PageFlip } from './vendor/page-flip.module.js';
+import { crearMusica } from './musica.js?v=28';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONO = {
@@ -13,6 +14,8 @@ const ICONO = {
   der: svg('<path d="M9 18l6-6-6-6"/>'),
   cerrar: svg('<path d="M18 6L6 18M6 6l12 12"/>'),
   ampliar: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  pausa: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>',
   reducir: svg('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'),
 };
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,8 +31,10 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  * @param {string} [o.pie]      texto pequeño abajo
  * @param {HTMLElement} [o.dentro]
  * @param {number} [o.pagina]   página por la que abrir
+ * @param {() => {estilo:string, cancion?:Blob, segundos?:number}} [o.musica]  para «Reproducir»
+ * @param {boolean} [o.reproducir]  empezar a reproducir nada más abrir (llamar desde un toque)
  */
-export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dentro = document.body, pagina = 0 }) {
+export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dentro = document.body, pagina = 0, musica, reproducir = false }) {
   // móvil o tableta: dedo en vez de ratón, o pantalla muy bajita (móvil tumbado)
   const movil = () => matchMedia('(pointer: coarse)').matches || innerHeight < 520
     || (navigator.maxTouchPoints > 0 && Math.min(innerWidth, innerHeight) < 600);
@@ -40,6 +45,7 @@ export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dent
     <div class="h-escena" id="h-escena"></div>
     <div class="h-arriba">
       <span class="h-titulo"><b>${esc(titulo)}</b><small id="h-info"></small></span>
+      <button class="btn icono h-play" id="h-play" aria-label="Reproducir con música">${ICONO.play}</button>
       ${pantallaCompleta ? `<button class="btn icono" id="h-pantalla" aria-label="Pantalla completa">${ICONO.ampliar}</button>` : ''}
       ${alCerrar ? `<button class="btn icono" id="h-cerrar" aria-label="Cerrar">${ICONO.cerrar}</button>` : ''}
     </div>
@@ -156,9 +162,9 @@ export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dent
     }
     $('#h-info').textContent = info;
     $('.h-barra i').style.width = `${Math.round(hecho * 100)}%`;
-    $('#h-pista').textContent = actual > 0 ? ''
-      : movil() ? (modo === 'una' ? 'Arrastra la esquina de la hoja o toca un lado para pasar' : 'Arrastra una esquina para pasar · toca fuera del libro para ver los botones')
-      : 'Pasa el ratón por una esquina y llévala al otro lado, o toca un lado del libro';
+    $('#h-pista').textContent = actual > 0 || velo.classList.contains('sonando') ? ''
+      : (movil() ? (modo === 'una' ? 'Arrastra la esquina de la hoja o toca un lado para pasar' : 'Arrastra una esquina para pasar · toca fuera del libro para ver los botones')
+        : 'Pasa el ratón por una esquina y llévala al otro lado, o toca un lado del libro') + ' · ▶ para verlo solo con música';
     $('#h-ant').disabled = actual === 0;
     $('#h-sig').disabled = (modo === 'una' || actual === 0 ? actual : actual + 1) >= n - 1;
     if (mejorar) { clearTimeout(colocar.t); colocar.t = setTimeout(() => velo.isConnected && mejorar(aLaVista(), caraDe, ancho()), 350); }
@@ -185,6 +191,40 @@ export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dent
     if (b) { b.innerHTML = si ? ICONO.reducir : ICONO.ampliar; b.setAttribute('aria-label', si ? 'Salir de pantalla completa' : 'Pantalla completa'); }
   };
 
+  // Reproducir: las páginas se pasan solas con música
+  let sonando = null, turno = null;
+  const enMarcha = () => !!turno;
+  function ultimaALaVista() { return modo === 'una' || actual === 0 ? actual : actual + 1; }
+  function siguiente(seg) {
+    clearTimeout(turno);
+    turno = setTimeout(() => {
+      if (!velo.isConnected) return;
+      if (ultimaALaVista() >= n - 1) return terminar();
+      libro.flipNext('bottom');
+      siguiente(seg);
+    }, seg * 1000);
+  }
+  function play() {
+    const m = musica?.() || { estilo: 'emotiva' };
+    const seg = m.segundos || 3.5;
+    if (ultimaALaVista() >= n - 1) libro.turnToPage(0);
+    try { if (m.estilo !== 'ninguna' || m.cancion) { sonando = crearMusica(m.estilo, { cancion: m.cancion }); sonando.empezar(); } } catch (e) { console.warn(e); }
+    $('#h-play').innerHTML = ICONO.pausa; $('#h-play').setAttribute('aria-label', 'Pausa');
+    velo.classList.add('sonando');
+    if (movil()) esconder();
+    turno = setTimeout(() => siguiente(seg), 900);
+  }
+  function terminar(fundido = 1.8) {
+    clearTimeout(turno); turno = null;
+    sonando?.parar(fundido); sonando = null;
+    $('#h-play').innerHTML = ICONO.play; $('#h-play').setAttribute('aria-label', 'Reproducir con música');
+    velo.classList.remove('sonando');
+    mostrar(true);
+  }
+  $('#h-play').onclick = () => (enMarcha() ? terminar(0.6) : play());
+  // si se toca el libro mientras se reproduce, se para
+  escena.addEventListener('pointerdown', () => { if (enMarcha()) terminar(0.6); });
+
   $('#h-ant').onclick = () => libro?.flipPrev('bottom');
   $('#h-sig').onclick = () => libro?.flipNext('bottom');
   $('#h-pantalla')?.addEventListener('click', pantalla);
@@ -204,6 +244,7 @@ export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dent
   const alCambiar = () => { clearTimeout(alCambiar.t); alCambiar.t = setTimeout(elegir, 200); };
   function cerrar() {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    if (enMarcha()) terminar(0.3);
     try { libro?.destroy(); } catch {}
     velo.remove();
     document.removeEventListener('keydown', tecla);
@@ -216,5 +257,6 @@ export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dent
   document.addEventListener('fullscreenchange', alPantalla);
   addEventListener('resize', alCambiar);
   elegir();
+  if (reproducir) play();
   return { cerrar, velo };
 }
