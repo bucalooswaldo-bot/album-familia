@@ -415,6 +415,7 @@ async function pintarAlbum(id) {
       <div class="barra">
         <button class="btn primario" id="anadir">${I.subir} Añadir fotos</button>
         <button class="btn" id="seleccionar">Seleccionar</button>
+        <button class="btn" id="presentacion">▶ Presentación</button>
       </div>
       <div class="rejilla" id="rejilla"></div>
       <div id="centinela" style="height:1px"></div>
@@ -433,6 +434,7 @@ async function pintarAlbum(id) {
   $('#sel-borrar').onclick = borrarSeleccion;
   $('#sel-mover').onclick = moverSeleccion;
   $('#menu-album').onclick = menuAlbum;
+  $('#presentacion').onclick = verPresentacion;
   activarSoltar({ albumId: id, albumNombre: album.nombre });
 
   $('#rejilla').addEventListener('click', (e) => {
@@ -618,11 +620,13 @@ async function menuAlbum() {
       { texto: 'Borrar álbum', clase: 'peligro', valor: 'borrar' },
       { texto: 'Cambiar nombre', valor: 'nombre' },
       { texto: 'Hacer un fotolibro', valor: 'libro' },
+      { texto: '▶ Presentación con música', valor: 'presentacion' },
       { texto: 'Buscar caras en el álbum', valor: 'caras' },
       { texto: 'Cerrar', clase: 'primario', valor: null },
     ],
   });
   if (r === 'libro') { location.hash = `#/libro/nuevo?a=${a.id}`; return; }
+  if (r === 'presentacion') return verPresentacion();
   if (r === 'caras') return buscarEnAlbum(a.id);
   if (r === 'nombre') {
     const nombre = await pedirTexto('Cambiar nombre', a.nombre);
@@ -1327,7 +1331,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=29');
+    const m = await import('./caras.js?v=30');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
@@ -1337,10 +1341,23 @@ async function caras() {
 let modLibro = null;
 async function fotolibro() {
   if (!modLibro) {
-    const m = await import('./fotolibro.js?v=29');
+    const m = await import('./fotolibro.js?v=30');
     modLibro = m.crearFotolibro({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto });
   }
   return modLibro;
+}
+
+// ---------- Presentación de un álbum (se carga solo cuando hace falta) ----------
+let modPresentacion = null;
+async function verPresentacion() {
+  const a = vista?.album;
+  if (!a) return;
+  if (!a.num_fotos) return aviso('El álbum no tiene fotos');
+  if (!modPresentacion) {
+    const m = await import('./presentacion.js?v=30');
+    modPresentacion = m.crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, mantenerDespierto });
+  }
+  modPresentacion.abrir({ id: a.id, nombre: a.nombre, num_fotos: a.num_fotos, fechas: a.desde ? rangoFechas(a.desde, a.hasta) : '' });
 }
 
 // ---------- Arranque ----------
