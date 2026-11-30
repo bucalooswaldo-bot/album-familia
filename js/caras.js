@@ -120,6 +120,8 @@ export function crearCaras(ctx) {
       const fila = {
         id, foto_id: foto.id, ruta_mini: ruta, descriptor: aTexto(r.descriptor),
         x: b.x / bmp.width, y: b.y / bmp.height, w: b.width / bmp.width, h: b.height / bmp.height,
+        // todas las filas con las mismas columnas: si no, Supabase pone null en las que faltan
+        persona_id: null, confirmada: false,
       };
       // Si se parece mucho a alguien ya conocido, se etiqueta sola
       const rec = m && reconocer(r.descriptor, m.huellas);
