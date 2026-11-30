@@ -1331,7 +1331,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=30');
+    const m = await import('./caras.js?v=31');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
@@ -1341,7 +1341,7 @@ async function caras() {
 let modLibro = null;
 async function fotolibro() {
   if (!modLibro) {
-    const m = await import('./fotolibro.js?v=30');
+    const m = await import('./fotolibro.js?v=31');
     modLibro = m.crearFotolibro({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto });
   }
   return modLibro;
@@ -1354,8 +1354,8 @@ async function verPresentacion() {
   if (!a) return;
   if (!a.num_fotos) return aviso('El álbum no tiene fotos');
   if (!modPresentacion) {
-    const m = await import('./presentacion.js?v=30');
-    modPresentacion = m.crearPresentacion({ sb, esc, I, aviso, ventana, urlsFirmadas, mantenerDespierto });
+    const m = await import('./presentacion.js?v=31');
+    modPresentacion = m.crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsFirmadas, mantenerDespierto, bucket: BUCKET });
   }
   modPresentacion.abrir({ id: a.id, nombre: a.nombre, num_fotos: a.num_fotos, fechas: a.desde ? rangoFechas(a.desde, a.hasta) : '' });
 }
