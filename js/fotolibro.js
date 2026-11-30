@@ -205,7 +205,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=22'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=23'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
@@ -731,16 +731,21 @@ export function crearFotolibro(ctx) {
       <main class="contenedor">
         <div class="barra"><a class="btn primario" href="#/libro/nuevo">${I.mas} Nuevo fotolibro</a></div>
         ${libros.length ? `<div class="albumes">${libros.map((l) => `
-          <a class="album" href="#/libro/${l.id}">
+          <div class="libro-tarjeta"><a class="album" href="#/libro/${l.id}">
             <div class="portada libro-portada">${l.mini ? `<img data-ruta="${esc(l.mini)}" alt="">` : ICONO_LIBRO}</div>
             <h3>${esc(l.nombre)}</h3>
             <p>${TEMAS[l.tema]?.emoji || ''} ${esc(TEMAS[l.tema]?.nombre || '')} · ${l.paginas} páginas</p>
-          </a>`).join('')}</div>`
+          </a><button class="btn icono borrar-libro" data-borrar="${l.id}" aria-label="Borrar fotolibro" title="Borrar fotolibro">${I.papelera}</button></div>`).join('')}</div>`
         : `<div class="vacio">${ICONO_LIBRO}<h2>Todavía no hay fotolibros</h2><p>Elige un tema, las fotos (por álbum, persona, mes o año)<br>y la app monta la historia. Luego descargas el PDF para la imprenta.</p></div>`}
         <p class="nota">Los fotolibros se guardan en este dispositivo. Para hacer el PDF final, mejor desde el ordenador.</p>
       </main>`;
     const imgs = [...app.querySelectorAll('img[data-ruta]')];
     urlsFirmadas(imgs.map((i) => i.dataset.ruta)).then((u) => imgs.forEach((i) => (i.src = u[i.dataset.ruta]))).catch(() => {});
+    app.querySelectorAll('[data-borrar]').forEach((b) => (b.onclick = async () => {
+      const l = libros.find((x) => x.id === b.dataset.borrar);
+      if (!(await confirmar(`¿Borrar «${l.nombre}»?`, 'Se borra el diseño del fotolibro. Las fotos siguen en sus álbumes.', 'Borrar fotolibro'))) return;
+      borrarLibro(l.id); aviso('Fotolibro borrado'); pintarLista();
+    }));
   }
 
   async function pintarNuevo(params) {
@@ -992,6 +997,7 @@ export function crearFotolibro(ctx) {
     if (p.rol === 'dedicatoria') return 'Dedicatoria';
     if (p.rol === 'fin') return 'Final';
     if (p.rol === 'notas') return 'Página libre';
+    if (p.rol === 'libre') return `Página de texto (${i + 1})`;
     if (p.tipo === 'capitulo') return `Capítulo: ${p.titulo}`;
     return `Página ${i + 1}`;
   };
@@ -1005,6 +1011,7 @@ export function crearFotolibro(ctx) {
         <div class="barra">
           <button class="btn primario" id="descargar">${I.bajar} Descargar para imprimir</button>
           <button class="btn" id="ver-libro">📖 Ver como libro</button>
+          <button class="btn" id="anadir-pagina">${I.mas} Añadir página</button>
           <button class="btn" id="elegir-fotos">${I.foto} Fotos</button>
           <button class="btn" id="rehacer">🎲 Otra composición</button>
           <button class="btn" id="ajustes">Estilo y tamaño</button>
@@ -1016,6 +1023,13 @@ export function crearFotolibro(ctx) {
     $('#menu-libro').onclick = menuLibro;
     $('#descargar').onclick = descargar;
     $('#ver-libro').onclick = () => verLibro();
+    $('#anadir-pagina').onclick = () => {
+      // al final, antes de la página de despedida si la hay
+      const ps = ed.libro.paginas;
+      let k = ps.length - 1;
+      while (k > 0 && (ps[k].rol === 'fin' || ps[k].rol === 'notas')) k--;
+      nuevaPagina(k);
+    };
     $('#rehacer').onclick = async () => {
       if (!(await confirmar('Otra composición', 'Se vuelven a repartir las fotos en páginas con otros diseños. Los textos de capítulos y pies que hayas cambiado se pierden (la portada y la dedicatoria se mantienen).', 'Rehacer'))) return;
       armar(ed.libro); guardar(); pintarPliegos();
@@ -1148,19 +1162,65 @@ export function crearFotolibro(ctx) {
     for (let i = 1; i < libro.paginas.length; i += 2) grupos.push(i + 1 < libro.paginas.length ? [i, i + 1] : [i]);
     const asp = libro.formato.ancho / libro.formato.alto;
     $('#pliegos').innerHTML = grupos.map((g) => `<div class="pliego ${g.length === 1 ? 'solo' : ''}" style="--asp:${asp}">${g.map((i) => `
-      <button class="hoja" data-i="${i}" aria-label="${esc(nombrePagina(libro, i))}"><canvas></canvas><span class="num">${i === 0 ? 'Portada' : i + 1}</span><span class="aviso-ppp" hidden>Poca resolución</span></button>`).join('')}</div>`).join('');
+      <div class="hoja" role="button" tabindex="0" data-i="${i}" aria-label="${esc(nombrePagina(libro, i))}"><canvas></canvas><span class="num">${i === 0 ? 'Portada' : i + 1}</span><span class="aviso-ppp" hidden>Poca resolución</span>
+        <span class="hoja-acc"><button class="btn icono" data-mas="${i}" title="Añadir una página detrás" aria-label="Añadir una página detrás">${I.mas}</button>${i > 0 ? `<button class="btn icono" data-menos="${i}" title="Quitar esta página" aria-label="Quitar esta página">${I.papelera}</button>` : ''}</span></div>`).join('')}</div>`).join('');
     app.querySelectorAll('.hoja').forEach((b) => {
       const i = +b.dataset.i, p = libro.paginas[i];
       pintarMiniaturaPagina(b.querySelector('canvas'), libro, p);
       const q = calidad(libro, p);
       b.querySelector('.aviso-ppp').hidden = q >= 140;
-      b.onclick = () => editarPagina(i);
+      b.onclick = (e) => {
+        if (e.target.closest('[data-mas]')) return nuevaPagina(i);
+        if (e.target.closest('[data-menos]')) return quitarPagina(i);
+        editarPagina(i);
+      };
+      b.onkeydown = (e) => { if (e.key === 'Enter' && e.target === b) editarPagina(i); };
     });
+    if (libro.paginas.length % 2) avisos_impar = true; else avisos_impar = false;
     const bajas = libro.paginas.filter((p) => calidad(libro, p) < 140).length;
     const avisos = [];
+    if (avisos_impar) avisos.push(`El libro tiene ${libro.paginas.length} páginas: las imprentas lo quieren con número par. Añade o quita una página.`);
     if (libro.paginas.length < 24) avisos.push(`El libro tiene ${libro.paginas.length} páginas. Muchas imprentas piden un mínimo de 24 o 26: puedes añadir fotos o elegir "Pocas y grandes" en Estilo y tamaño.`);
     if (bajas) avisos.push(`${plural(bajas, 'página tiene', 'páginas tienen')} alguna foto que puede verse algo borrosa al imprimirla tan grande (marcadas en amarillo). Prueba otro diseño en esa página o un tamaño de libro más pequeño.`);
     $('#avisos-libro').innerHTML = avisos.map((a) => `<div class="instalar"><span>${esc(a)}</span></div>`).join('');
+  }
+
+  let avisos_impar = false;
+  async function quitarPagina(i) {
+    const { libro } = ed;
+    if (!(await confirmar('¿Quitar esta página?', `Se quita «${esc(nombrePagina(libro, i))}». Sus fotos siguen disponibles para usarlas en otra página.`, 'Quitar página'))) return;
+    libro.paginas.splice(i, 1);
+    guardar(); pintarPliegos(); aviso('Página quitada');
+  }
+  async function nuevaPagina(despuesDe) {
+    const { libro } = ed;
+    const tipo = await ventana({
+      titulo: 'Añadir página',
+      html: `<ul class="lista-sel">
+        <li class="clic" data-tipo="fotos"><span><b>Página de fotos</b><br><small>Eliges una foto y luego puedes añadir más (hasta 4).</small></span></li>
+        <li class="clic" data-tipo="texto"><span><b>Página de texto</b><br><small>Una frase, una dedicatoria o un recuerdo.</small></span></li>
+      </ul>`,
+      acciones: [{ texto: 'Cancelar', valor: null }],
+      alAbrir: (v, cerrar) => v.querySelectorAll('[data-tipo]').forEach((li) => (li.onclick = () => cerrar(li.dataset.tipo))),
+    });
+    if (!tipo) return;
+    const nid = Math.random().toString(36).slice(2, 10);
+    let nueva;
+    if (tipo === 'fotos') {
+      const id = await elegirFoto('Foto para la página nueva');
+      if (!id) return;
+      await asegurarDatosFoto(id);
+      // la foto deja de estar en otra página de fotos
+      libro.paginas.forEach((p) => { if (p.tipo === 'fotos') { const j = p.fotos.indexOf(id); if (j >= 0) p.fotos.splice(j, 1); } });
+      for (let k = libro.paginas.length - 1; k >= 0; k--) if (libro.paginas[k].tipo === 'fotos' && !libro.paginas[k].fotos.length) { libro.paginas.splice(k, 1); if (k <= despuesDe) despuesDe--; }
+      nueva = { id: nid, tipo: 'fotos', fotos: [id], disenio: 0, pie: '', titulo: '', fondo: { tipo: libro.ambiente, color: libro.fotos[id].pal, foto: id } };
+      if (!libro.elegidas.includes(id)) libro.elegidas.push(id);
+    } else {
+      nueva = { id: nid, tipo: 'texto', rol: 'libre', fotos: [], texto: 'Escribe aquí tu texto', firma: '', fondo: { tipo: 'colores' } };
+    }
+    libro.paginas.splice(despuesDe + 1, 0, nueva);
+    guardar(); pintarPliegos();
+    editarPagina(despuesDe + 1);
   }
 
   function repintarHoja(i) {
