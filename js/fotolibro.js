@@ -3,6 +3,8 @@
 // con sangrado (o las páginas en JPG) para imprentas como Saal Digital u Hofmann.
 // Todo se hace en el navegador; el libro se guarda en este dispositivo.
 
+import { CONFIG } from './config.js';
+
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const may = (t) => t ? t[0].toUpperCase() + t.slice(1) : t;
 const mesAnio = (d) => `${may(MESES[d.getMonth()])} ${d.getFullYear()}`;
@@ -205,7 +207,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=23'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=24'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
@@ -1010,6 +1012,7 @@ export function crearFotolibro(ctx) {
       <main class="contenedor">
         <div class="barra">
           <button class="btn primario" id="descargar">${I.bajar} Descargar para imprimir</button>
+          <button class="btn" id="compartir">💬 Compartir</button>
           <button class="btn" id="ver-libro">📖 Ver como libro</button>
           <button class="btn" id="anadir-pagina">${I.mas} Añadir página</button>
           <button class="btn" id="elegir-fotos">${I.foto} Fotos</button>
@@ -1022,6 +1025,7 @@ export function crearFotolibro(ctx) {
       </main>`;
     $('#menu-libro').onclick = menuLibro;
     $('#descargar').onclick = descargar;
+    $('#compartir').onclick = compartir;
     $('#ver-libro').onclick = () => verLibro();
     $('#anadir-pagina').onclick = () => {
       // al final, antes de la página de despedida si la hay
@@ -1661,6 +1665,136 @@ export function crearFotolibro(ctx) {
   }
 
   // ---------- Exportar ----------
+  // ---------- Compartir por enlace (WhatsApp…) ----------
+  // Las páginas ya montadas se suben a un almacén público aparte, en una carpeta con código secreto.
+  // Quien tenga el enlace lo hojea en ver.html sin cuenta. Las fotos originales siguen privadas.
+  const CUBO_COMPARTIDOS = 'compartidos';
+  const enlaceLibro = (token) => new URL(`ver.html#${token}`, location.href.split('#')[0]).href;
+
+  async function compartir() {
+    const { libro } = ed;
+    const ya = libro.compartido;
+    const r = await ventana({
+      titulo: 'Compartir el fotolibro',
+      html: ya
+        ? `<p>Este libro ya está compartido. Puedes volver a mandar el enlace o actualizarlo si has hecho cambios.</p>
+           <input class="campo" readonly value="${esc(enlaceLibro(ya.token))}" onclick="this.select()">
+           <ul class="lista-sel">
+             <li class="clic" data-op="enviar"><span><b>Mandar el enlace</b><br><small>Por WhatsApp o como quieras.</small></span></li>
+             <li class="clic" data-op="subir"><span><b>Actualizar con los últimos cambios</b><br><small>El enlace sigue siendo el mismo.</small></span></li>
+             <li class="clic" data-op="quitar"><span><b style="color:var(--peligro)">Dejar de compartir</b><br><small>El enlace deja de funcionar para todos.</small></span></li>
+           </ul>`
+        : `<p>Se crea un enlace para que <b>cualquiera que lo reciba</b> pueda hojear el libro en el móvil o el ordenador, sin cuenta ni contraseña.</p>
+           <p>Solo se sube una copia de las páginas ya montadas (no el resto de fotos de la app). El enlace es secreto y lo puedes anular cuando quieras.</p>`,
+      acciones: ya ? [{ texto: 'Cerrar', valor: null }] : [{ texto: 'Cancelar', valor: null }, { texto: 'Crear el enlace', clase: 'primario', valor: 'subir' }],
+      alAbrir: (v, cerrar) => v.querySelectorAll('[data-op]').forEach((li) => (li.onclick = () => cerrar(li.dataset.op))),
+    });
+    if (r === 'enviar') return mandarEnlace();
+    if (r === 'quitar') {
+      if (!(await confirmar('¿Dejar de compartir?', 'Quien tenga el enlace ya no podrá ver el libro.', 'Dejar de compartir'))) return;
+      try {
+        const { data } = await sb.storage.from(CUBO_COMPARTIDOS).list(ya.token, { limit: 1000 });
+        const rutas = (data || []).map((f) => `${ya.token}/${f.name}`);
+        if (rutas.length) { const { error } = await sb.storage.from(CUBO_COMPARTIDOS).remove(rutas); if (error) throw error; }
+        delete libro.compartido; guardar(); aviso('Enlace anulado');
+      } catch (e) { console.error(e); aviso('No se pudo anular. Comprueba la conexión.', 5000); }
+      return;
+    }
+    if (r === 'subir') {
+      const ok = await subirCompartido();
+      if (ok) mandarEnlace();
+    }
+  }
+
+  async function subirCompartido() {
+    const { libro } = ed;
+    const token = libro.compartido?.token || (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '').slice(0, 40);
+    const f = libro.formato;
+    // tamaño pensado para pantalla: ~1400 px el lado mayor
+    const px = 1400 / Math.max(f.ancho, f.alto);
+    const anchoPx = Math.round(f.ancho * px), altoPx = Math.round(f.alto * px);
+    const lienzo = document.createElement('canvas');
+    lienzo.width = anchoPx; lienzo.height = altoPx;
+    const g = lienzo.getContext('2d');
+    const n = libro.paginas.length;
+    const sello = Date.now();
+    const panel = (k, texto) => {
+      const el = $('#subidas'); el.hidden = false;
+      el.innerHTML = `<b>${texto}</b><small>Deja la app abierta</small><div class="progreso"><div style="width:${Math.round((k / n) * 100)}%"></div></div>`;
+    };
+    mantenerDespierto(true);
+    try {
+      await cargarFuentes();
+      await cargarMinis(libro, libro.paginas.flatMap((p) => p.fotos));
+      const subirArchivo = async (ruta, blob, tipo) => {
+        for (let intento = 1; ; intento++) {
+          const { error } = await sb.storage.from(CUBO_COMPARTIDOS).upload(ruta, blob, { contentType: tipo, cacheControl: '60', upsert: true });
+          if (!error) return;
+          if (/bucket not found|not found/i.test(error.message || '') || error.statusCode === '404') throw Object.assign(new Error('sin-cubo'), { sinCubo: true });
+          if (intento >= 3) throw error;
+          await new Promise((ok) => setTimeout(ok, 1200 * intento));
+        }
+      };
+      for (let k = 0; k < n; k++) {
+        panel(k, `Preparando página ${k + 1} de ${n}`);
+        const pag = libro.paginas[k];
+        const grandes = new Map();
+        await enParalelo(pag.fotos, 3, async (id) => { grandes.set(id, await media(id)); });
+        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, anchoPx, altoPx);
+        dibujarPagina(g, libro, pag, px, (id) => grandes.get(id) || getMini(id), getMini, { sangrado: 0 });
+        const blob = await new Promise((ok) => lienzo.toBlob(ok, 'image/jpeg', 0.86));
+        await subirArchivo(`${token}/p${String(k + 1).padStart(3, '0')}.jpg`, blob, 'image/jpeg');
+      }
+      // si el libro tenía más páginas antes, se borran las que sobran
+      try {
+        const { data } = await sb.storage.from(CUBO_COMPARTIDOS).list(token, { limit: 1000 });
+        const sobran = (data || []).filter((x) => /^p(\d+)\.jpg$/.test(x.name) && +x.name.slice(1, 4) > n).map((x) => `${token}/${x.name}`);
+        if (sobran.length) await sb.storage.from(CUBO_COMPARTIDOS).remove(sobran);
+      } catch { /* no pasa nada */ }
+      const datos = { titulo: libro.titulo, ancho: f.ancho, alto: f.alto, paginas: n, version: sello, creado: new Date().toISOString() };
+      await subirArchivo(`${token}/libro.json`, new Blob([JSON.stringify(datos)], { type: 'application/json' }), 'application/json');
+      libro.compartido = { token, fecha: new Date().toISOString() };
+      guardar();
+      $('#subidas').hidden = true;
+      return true;
+    } catch (e) {
+      console.error(e);
+      $('#subidas').hidden = true;
+      if (e.sinCubo) await ventana({ titulo: 'Falta un paso en Supabase', html: '<p>Para poder compartir hay que pegar una vez el archivo <b>pegar_compartir_en_supabase.sql</b> en el SQL Editor de Supabase. Cuando esté, vuelve a pulsar Compartir.</p>' });
+      else aviso('No se pudo compartir. Comprueba la conexión y vuelve a intentarlo.', 5000);
+      return false;
+    } finally {
+      mantenerDespierto(false);
+      lienzo.width = lienzo.height = 0;
+    }
+  }
+
+  async function mandarEnlace() {
+    const { libro } = ed;
+    const url = enlaceLibro(libro.compartido.token);
+    const texto = `📖 ${libro.titulo}`;
+    const r = await ventana({
+      titulo: '¡Listo para compartir!',
+      html: `<p>Cualquiera con este enlace puede hojear el libro:</p>
+        <input class="campo" id="enlace-libro" readonly value="${esc(url)}">
+        <div class="fila-botones" style="margin-top:12px">
+          <a class="btn primario" id="por-whatsapp" href="https://wa.me/?text=${encodeURIComponent(`${texto}\n${url}`)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          ${navigator.share ? '<button class="btn" id="por-otros">Otras apps…</button>' : ''}
+          <button class="btn" id="copiar-enlace">Copiar enlace</button>
+          <a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Verlo</a>
+        </div>`,
+      acciones: [{ texto: 'Cerrar', valor: null }],
+      alAbrir: (v) => {
+        v.querySelector('#enlace-libro').onclick = (e) => e.target.select();
+        v.querySelector('#copiar-enlace').onclick = async () => {
+          try { await navigator.clipboard.writeText(url); aviso('Enlace copiado'); } catch { v.querySelector('#enlace-libro').select(); document.execCommand?.('copy'); aviso('Enlace copiado'); }
+        };
+        v.querySelector('#por-otros')?.addEventListener('click', () => navigator.share({ title: libro.titulo, text: texto, url }).catch(() => {}));
+      },
+    });
+    void r;
+  }
+
   async function descargar() {
     const { libro } = ed;
     const f = libro.formato;
