@@ -48,6 +48,32 @@ function reconocer(d, muestras, noEs = []) {
   return { pid: pri[0], dist: pri[1], auto };
 }
 
+// ¿Dos recuadros son la misma cara? (se solapan mucho o el centro de uno cae dentro del otro)
+function mismaCara(a, b) {
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const inter = ix * iy, union = a.w * a.h + b.w * b.h - inter;
+  if (union > 0 && inter / union > 0.3) return true;
+  const [p, g] = a.w * a.h < b.w * b.h ? [a, b] : [b, a];
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  return cx > g.x && cx < g.x + g.w && cy > g.y && cy < g.y + g.h;
+}
+// De una lista de caras (ordenadas de más antigua a más nueva), las que sobran por estar repetidas
+function repetidas(lista) {
+  const valor = (c) => (c.persona_id && c.confirmada ? 3 : c.persona_id ? 2 : c.descartada ? 0 : 1);
+  const porFoto = new Map();
+  for (const c of lista) { if (!porFoto.has(c.foto_id)) porFoto.set(c.foto_id, []); porFoto.get(c.foto_id).push(c); }
+  const sobran = [];
+  for (const cs of porFoto.values()) {
+    const quedan = [];
+    for (const c of [...cs].sort((a, b) => valor(b) - valor(a))) {
+      if (quedan.some((q) => mismaCara(q, c))) sobran.push(c);
+      else quedan.push(c);
+    }
+  }
+  return sobran;
+}
+
 function anadirMuestra(muestras, pid, d) {
   if (!muestras.has(pid)) muestras.set(pid, []);
   const arr = muestras.get(pid);
@@ -109,9 +135,13 @@ export function crearCaras(ctx) {
     const res = await api.detectAllFaces(c, new api.SsdMobilenetv1Options({ minConfidence: 0.55 }))
       .withFaceLandmarks().withFaceDescriptors();
     const filas = [];
+    // caras que ya tiene la foto (p. ej. marcadas a mano): no se repiten
+    const { data: yaHay } = await sb.from('caras').select('x, y, w, h').eq('foto_id', foto.id);
     for (const r of res) {
       const b = r.detection.box;
       if (Math.min(b.width, b.height) < LADO_MIN_CARA) continue;
+      const rel = { x: b.x / bmp.width, y: b.y / bmp.height, w: b.width / bmp.width, h: b.height / bmp.height };
+      if ((yaHay || []).some((c) => mismaCara(c, rel))) continue;
       const id = crypto.randomUUID();
       const ruta = `caras/${id}.jpg`;
       const mini = await recortar(bmp, b);
@@ -202,6 +232,20 @@ export function crearCaras(ctx) {
     if (location.hash.startsWith('#/caras')) pintarCaras();
   }
 
+  async function borrarRepetidas(lista) {
+    const sobran = repetidas(lista);
+    if (!sobran.length) return new Set();
+    const ids = sobran.map((c) => c.id);
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await sb.from('caras').delete().in('id', ids.slice(i, i + 200));
+      if (error) throw error;
+    }
+    const rutas = sobran.map((c) => c.ruta_mini).filter(Boolean);
+    for (let i = 0; i < rutas.length; i += 200) await sb.storage.from(BUCKET).remove(rutas.slice(i, i + 200));
+    muestras = null;
+    return new Set(ids);
+  }
+
   // Revisa un álbum entero: busca caras en las fotos que falten y etiqueta solas las que reconoce
   async function buscarEnAlbum(albumId, nombre) {
     if (analisis.activo) return aviso('Ya estoy buscando caras. Espera a que termine.');
@@ -219,10 +263,12 @@ export function crearCaras(ctx) {
     }
     const lista = [];
     for (let i = 0; i < ids.length; i += 150) {
-      const { data, error } = await sb.from('caras').select('id, foto_id, persona_id, confirmada, descartada, no_es, descriptor').in('foto_id', ids.slice(i, i + 150));
+      const { data, error } = await sb.from('caras').select('id, foto_id, persona_id, confirmada, descartada, no_es, descriptor, ruta_mini, x, y, w, h').in('foto_id', ids.slice(i, i + 150)).order('created_at');
       if (error) throw error;
       lista.push(...data);
     }
+    const fuera = await borrarRepetidas(lista);
+    for (let i = lista.length - 1; i >= 0; i--) if (fuera.has(lista[i].id)) lista.splice(i, 1);
     muestras = null;
     const m = await cargarMuestras();
     const ocupadas = new Set(lista.filter((c) => c.persona_id && c.confirmada).map((c) => `${c.foto_id}|${c.persona_id}`));
@@ -247,7 +293,7 @@ export function crearCaras(ctx) {
     const todas = [];
     for (let desde = 0; ; desde += 1000) {
       const { data, error } = await sb.from('caras')
-        .select('id, foto_id, persona_id, descriptor, ruta_mini, confirmada, descartada, no_es')
+        .select('id, foto_id, persona_id, descriptor, ruta_mini, confirmada, descartada, no_es, x, y, w, h')
         .order('created_at').range(desde, desde + 999);
       if (error) throw error;
       data.forEach((c) => { c.d = deTexto(c.descriptor); delete c.descriptor; });
@@ -416,6 +462,10 @@ export function crearCaras(ctx) {
     }
     let caras = [];
     try { caras = await todasLasCaras(); } catch { aviso('No se pudieron cargar las caras'); }
+    try {
+      const fuera = await borrarRepetidas(caras);
+      if (fuera.size) { caras = caras.filter((c) => !fuera.has(c.id)); aviso(`He quitado ${plural(fuera.size, 'cara repetida', 'caras repetidas')}`, 4000); }
+    } catch { /* se queda como está */ }
     const confirmadas = caras.filter((c) => c.persona_id && c.confirmada);
     const sinNombre = caras.filter((c) => !c.persona_id && !c.descartada);
     const { porPersona: sugerencias, auto } = sugerir(sinNombre, confirmadas, personas);
@@ -683,9 +733,13 @@ export function crearCaras(ctx) {
       foto.caras_analizadas = true;
     }
     const { data, error } = await sb.from('caras')
-      .select('id, x, y, w, h, persona_id, confirmada, descartada, no_es, descriptor')
-      .eq('foto_id', foto.id);
+      .select('id, foto_id, x, y, w, h, persona_id, confirmada, descartada, no_es, descriptor, ruta_mini')
+      .eq('foto_id', foto.id).order('created_at');
     if (error) throw error;
+    try {
+      const fuera = await borrarRepetidas(data);
+      if (fuera.size) for (let i = data.length - 1; i >= 0; i--) if (fuera.has(data[i].id)) data.splice(i, 1);
+    } catch { /* si no se pueden borrar, se enseñan igual */ }
     const m = await cargarMuestras();
     for (const c of data) if (c.persona_id && m.nombres.has(c.persona_id)) c.persona = { id: c.persona_id, nombre: m.nombres.get(c.persona_id) };
     for (const c of data) {
@@ -749,6 +803,10 @@ export function crearCaras(ctx) {
     const pid = await elegirPersona('¿Quién es?', personas || []);
     if (!pid) return false;
     try {
+      // Si ya había una cara en ese sitio, se le pone el nombre en vez de crear otra
+      const { data: ya } = await sb.from('caras').select('id, x, y, w, h').eq('foto_id', foto.id);
+      const igual = (ya || []).find((c) => mismaCara(c, caja));
+      if (igual) { await asignar([igual.id], pid); aviso('Cara guardada'); return true; }
       aviso('Guardando la cara…', 15000);
       const api = await cargarModelos((t) => aviso(t, 15000));
       const urls = await urlsFirmadas([foto.ruta_media]);
