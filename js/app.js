@@ -149,6 +149,8 @@ async function enrutar() {
   const h = location.hash.replace(/^#\/?/, '');
   const [ruta, id] = h.split('/');
   if (ruta === 'a' && id) return pintarAlbum(id);
+  if (ruta === 'm' && id) return pintarAlbum(id, true);
+  if (ruta === 'mis') return pintarAlbumes(true);
   if (ruta === 'familia' && yo.es_admin) return pintarFamilia();
   if (ruta === 'caras') return (await caras()).pintarCaras();
   if (ruta === 'persona' && id) return (await caras()).pintarPersona(id);
@@ -247,7 +249,10 @@ function activarInstalar() {
 // ---------- Portada: lista de álbumes ----------
 let ordenAlbumes = (() => { try { return localStorage.getItem('album-orden') || 'fecha'; } catch { return 'fecha'; } })();
 
-async function pintarAlbumes() {
+// La portada tiene dos pestañas: «Carpetas» (lo bajado del Mac; cada foto está en una) y
+// «Mis álbumes» (los que crea la familia con fotos de cualquier carpeta, sin moverlas).
+async function pintarAlbumes(mis = false) {
+  const queEs = mis ? ['álbum', 'álbumes'] : ['carpeta', 'carpetas'];
   app.innerHTML = `
     <header class="cabecera">
       <h1>Álbum de la familia<span class="sub" id="totales">&nbsp;</span></h1>
@@ -255,8 +260,12 @@ async function pintarAlbumes() {
     </header>
     <main class="contenedor">
       ${htmlInstalar()}
+      <nav class="pestanas">
+        <a href="#/" class="${mis ? '' : 'activa'}">${I.carpeta} Carpetas</a>
+        <a href="#/mis" class="${mis ? 'activa' : ''}">${I.estrella} Mis álbumes</a>
+      </nav>
       <div class="barra">
-        <input class="campo crece" id="buscar" type="search" placeholder="Buscar álbum…" aria-label="Buscar álbum">
+        <input class="campo crece" id="buscar" type="search" placeholder="Buscar ${queEs[0]}…" aria-label="Buscar ${queEs[0]}">
         <select class="campo" id="orden" style="width:auto" aria-label="Ordenar">
           <option value="fecha">Por fecha de las fotos</option>
           <option value="recientes">Últimos creados</option>
@@ -264,9 +273,10 @@ async function pintarAlbumes() {
         </select>
       </div>
       <div class="barra">
+        ${mis ? `<button class="btn primario" id="nuevo">${I.mas} Nuevo álbum</button>` : `
         <button class="btn primario" id="subir-carpetas">${I.carpeta} Subir carpetas</button>
         <button class="btn" id="subir-fotos">${I.subir} Subir fotos sueltas</button>
-        <button class="btn" id="nuevo">${I.mas} Nuevo álbum</button>
+        <button class="btn" id="nuevo">${I.mas} Nueva carpeta</button>`}
         <a class="btn" href="#/caras">${I.persona} Caras</a>
         <a class="btn" href="#/libro">${I.libro} Fotolibro</a>
       </div>
@@ -276,20 +286,32 @@ async function pintarAlbumes() {
   $('#orden').value = ordenAlbumes;
   $('#menu').onclick = menuPrincipal;
   $('#nuevo').onclick = async () => {
-    const nombre = await pedirTexto('Nuevo álbum', '', 'Nombre del álbum', 'Crear');
+    if (mis) {
+      const nuevo = await crearMiAlbum();
+      if (nuevo) { abrirSelectorAlEntrar = true; location.hash = `#/m/${nuevo}`; }
+      return;
+    }
+    const nombre = await pedirTexto('Nueva carpeta', '', 'Nombre de la carpeta', 'Crear');
     if (!nombre) return;
     const { data, error } = await sb.from('albums').insert({ nombre }).select('id').single();
-    if (error) return aviso('No se pudo crear el álbum');
+    if (error) return aviso('No se pudo crear la carpeta');
     location.hash = `#/a/${data.id}`;
   };
-  $('#subir-carpetas').onclick = () => elegirArchivos({ carpetas: true });
-  $('#subir-fotos').onclick = () => elegirArchivos({});
-  activarSoltar(null);
+  if (!mis) {
+    $('#subir-carpetas').onclick = () => elegirArchivos({ carpetas: true });
+    $('#subir-fotos').onclick = () => elegirArchivos({});
+    activarSoltar(null);
+  }
 
-  const { data: albumes, error } = await sb.from('albums_resumen').select('*');
-  if (error) { $('#lista').innerHTML = `<div class="vacio"><h2>No se pudieron cargar los álbumes</h2><p>Comprueba la conexión y vuelve a intentarlo.</p></div>`; return; }
+  const { data: albumes, error } = await sb.from(mis ? 'mis_albumes_resumen' : 'albums_resumen').select('*');
+  if (error) {
+    $('#lista').innerHTML = mis && faltaTabla(error)
+      ? `<div class="vacio">${I.estrella}<h2>Falta un paso en Supabase</h2><p>Para usar «Mis álbumes» hay que pegar una vez el archivo <b>pegar_mis_albumes_en_supabase.sql</b> en el SQL Editor de Supabase.</p></div>`
+      : `<div class="vacio"><h2>No se pudieron cargar los ${queEs[1]}</h2><p>Comprueba la conexión y vuelve a intentarlo.</p></div>`;
+    return;
+  }
   const total = albumes.reduce((s, a) => s + a.num_fotos, 0);
-  $('#totales').textContent = `${plural(albumes.length, 'álbum', 'álbumes')} · ${plural(total, 'foto', 'fotos')}`;
+  $('#totales').textContent = `${plural(albumes.length, ...queEs)} · ${plural(total, 'foto', 'fotos')}`;
 
   const pintarLista = async () => {
     const q = $('#buscar').value.trim().toLowerCase();
@@ -299,14 +321,19 @@ async function pintarAlbumes() {
     else if (ordenAlbumes === 'recientes') lista.sort((a, b) => b.created_at.localeCompare(a.created_at));
     else lista.sort((a, b) => (b.hasta || '').localeCompare(a.hasta || '') || porNombre(a, b));
 
-    if (!albumes.length) {
-      $('#lista').innerHTML = `<div class="vacio">${I.carpeta}<h2>Todavía no hay álbumes</h2>
-        <p>Pulsa <b>Subir carpetas</b> y elige la carpeta con los álbumes exportados del Mac:<br>cada carpeta se convierte en un álbum.</p></div>`;
+    if (!albumes.length && mis) {
+      $('#lista').innerHTML = `<div class="vacio">${I.estrella}<h2>Todavía no tenéis álbumes</h2>
+        <p>Pulsa <b>Nuevo álbum</b> y elige fotos de cualquier carpeta: las de un viaje, las de un cumpleaños, las mejores del año…<br>Las fotos no se mueven de su carpeta.</p></div>`;
       return;
     }
-    if (!lista.length) { $('#lista').innerHTML = `<div class="vacio"><p>Ningún álbum se llama así.</p></div>`; return; }
+    if (!albumes.length) {
+      $('#lista').innerHTML = `<div class="vacio">${I.carpeta}<h2>Todavía no hay carpetas</h2>
+        <p>Pulsa <b>Subir carpetas</b> y elige la carpeta con los álbumes exportados del Mac:<br>cada una aparece aquí como una carpeta.</p></div>`;
+      return;
+    }
+    if (!lista.length) { $('#lista').innerHTML = `<div class="vacio"><p>Ningún ${queEs[0]} se llama así.</p></div>`; return; }
     $('#lista').innerHTML = `<div class="albumes">${lista.map((a) => `
-      <a class="album" href="#/a/${a.id}">
+      <a class="album" href="#/${mis ? 'm' : 'a'}/${a.id}">
         <div class="portada" data-album="${a.id}" data-n="${a.num_fotos}">${a.portada_mini ? `<img data-ruta="${esc(a.portada_mini)}" alt="" loading="lazy"><span class="pista">Espacio: elegir de portada</span><span class="hojear"><i></i></span>` : I.foto}</div>
         <h3>${esc(a.nombre)}</h3>
         <p>${plural(a.num_fotos, 'foto', 'fotos')}${a.desde ? ' · ' + esc(rangoFechas(a.desde, a.hasta)) : ''}</p>
@@ -316,7 +343,7 @@ async function pintarAlbumes() {
       const urls = await urlsFirmadas(imgs.map((i) => i.dataset.ruta));
       imgs.forEach((i) => (i.src = urls[i.dataset.ruta]));
     } catch { /* sin portadas si falla */ }
-    activarHojear(lista, pintarLista);
+    if (!mis) activarHojear(lista, pintarLista);
   };
   $('#buscar').oninput = pintarLista;
   $('#orden').onchange = (e) => { ordenAlbumes = e.target.value; try { localStorage.setItem('album-orden', ordenAlbumes); } catch {} pintarLista(); };
@@ -400,14 +427,15 @@ function menuPrincipal() {
 // ---------- Un álbum ----------
 let vista = null; // estado del álbum abierto
 
-async function pintarAlbum(id) {
-  const { data: album, error } = await sb.from('albums_resumen').select('*').eq('id', id).maybeSingle();
-  if (error || !album) { aviso('Ese álbum ya no existe'); location.hash = '#/'; return; }
-  vista = { album, fotos: [], hayMas: true, cargando: false, seleccion: new Set(), seleccionando: false, mesAnterior: null };
+// mio = uno de «Mis álbumes» (fotos de varias carpetas); si no, una carpeta
+async function pintarAlbum(id, mio = false) {
+  const { data: album, error } = await sb.from(mio ? 'mis_albumes_resumen' : 'albums_resumen').select('*').eq('id', id).maybeSingle();
+  if (error || !album) { aviso(mio ? 'Ese álbum ya no existe' : 'Esa carpeta ya no existe'); location.hash = mio ? '#/mis' : '#/'; return; }
+  vista = { album, mio, fotos: [], hayMas: true, cargando: false, seleccion: new Set(), seleccionando: false, mesAnterior: null };
 
   app.innerHTML = `
     <header class="cabecera">
-      <a class="btn icono plano" href="#/" aria-label="Volver a los álbumes">${I.atras}</a>
+      <a class="btn icono plano" href="#/${mio ? 'mis' : ''}" aria-label="Volver">${I.atras}</a>
       <h1>${esc(album.nombre)}<span class="sub" id="cuenta">${plural(album.num_fotos, 'foto', 'fotos')}${album.desde ? ' · ' + esc(rangoFechas(album.desde, album.hasta)) : ''}</span></h1>
       <button class="btn icono plano" id="menu-album" aria-label="Opciones del álbum">${I.menu}</button>
     </header>
@@ -423,19 +451,33 @@ async function pintarAlbum(id) {
     </main>
     <div class="barra-seleccion" id="barra-sel" hidden>
       <b id="n-sel">0</b>
-      <button class="btn" id="sel-mover">${I.mover} Mover</button>
-      <button class="btn peligro" id="sel-borrar">${I.papelera} Borrar</button>
+      <button class="btn" id="sel-pres" title="Presentación con las elegidas">▶<span class="txt"> Presentación</span></button>
+      ${mio ? `<button class="btn" id="sel-quitar" title="Quitar del álbum (siguen en su carpeta)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span class="txt"> Quitar</span></button>` : `
+      <button class="btn" id="sel-a-album" title="Añadir a uno de Mis álbumes">${I.estrella}<span class="txt"> A un álbum</span></button>
+      <button class="btn" id="sel-mover" title="Mover a otra carpeta">${I.mover}<span class="txt"> Mover</span></button>
+      <button class="btn peligro" id="sel-borrar" title="Borrar">${I.papelera}<span class="txt"> Borrar</span></button>`}
       <button class="btn plano icono" id="sel-cancelar" aria-label="Cancelar selección">${I.cerrar}</button>
     </div>`;
 
-  $('#anadir').onclick = () => elegirArchivos({ albumId: id, albumNombre: album.nombre });
   $('#seleccionar').onclick = () => modoSeleccion(!vista.seleccionando);
   $('#sel-cancelar').onclick = () => modoSeleccion(false);
-  $('#sel-borrar').onclick = borrarSeleccion;
-  $('#sel-mover').onclick = moverSeleccion;
   $('#menu-album').onclick = menuAlbum;
-  $('#presentacion').onclick = verPresentacion;
-  activarSoltar({ albumId: id, albumNombre: album.nombre });
+  $('#presentacion').onclick = () => verPresentacion();
+  $('#sel-pres').onclick = () => verPresentacion(true);
+  if (mio) {
+    $('#anadir').onclick = () => anadirDeCarpetas();
+    $('#sel-quitar').onclick = quitarDelMiAlbum;
+  } else {
+    $('#anadir').onclick = () => elegirArchivos({ albumId: id, albumNombre: album.nombre });
+    $('#sel-borrar').onclick = borrarSeleccion;
+    $('#sel-mover').onclick = moverSeleccion;
+    $('#sel-a-album').onclick = async () => {
+      const ids = [...vista.seleccion];
+      if (!ids.length) return aviso('Toca las fotos que quieras añadir');
+      if (await anadirAMiAlbum(ids)) modoSeleccion(false);
+    };
+    activarSoltar({ albumId: id, albumNombre: album.nombre });
+  }
 
   $('#rejilla').addEventListener('click', (e) => {
     const m = e.target.closest('.miniatura');
@@ -449,8 +491,14 @@ async function pintarAlbum(id) {
     } else abrirVisor(i);
   });
 
+  if (!album.num_fotos && mio) {
+    $('#estado').innerHTML = `<div class="vacio">${I.estrella}<h2>Álbum vacío</h2><p>Pulsa <b>Añadir fotos</b> y elige fotos de cualquier carpeta.</p></div>`;
+    vista.hayMas = false;
+    if (abrirSelectorAlEntrar) { abrirSelectorAlEntrar = false; anadirDeCarpetas(); }
+    return;
+  }
   if (!album.num_fotos) {
-    $('#estado').innerHTML = `<div class="vacio">${I.foto}<h2>Álbum vacío</h2><p>Pulsa <b>Añadir fotos</b>${matchMedia('(hover: hover)').matches ? ' o arrastra aquí fotos desde tu ordenador' : ''}.</p></div>`;
+    $('#estado').innerHTML = `<div class="vacio">${I.foto}<h2>Carpeta vacía</h2><p>Pulsa <b>Añadir fotos</b>${matchMedia('(hover: hover)').matches ? ' o arrastra aquí fotos desde tu ordenador' : ''}.</p></div>`;
     vista.hayMas = false;
     return;
   }
@@ -465,9 +513,9 @@ async function cargarMasFotos() {
   if (!v || v.cargando || !v.hayMas) return;
   v.cargando = true;
   const desde = v.fotos.length;
-  const { data, error } = await sb.from('fotos')
+  const { data, error } = await sb.from(v.mio ? 'fotos_de_mis_albumes' : 'fotos')
     .select('id, nombre_archivo, ruta_original, ruta_media, ruta_mini, tomada_en, ancho, alto, caras_analizadas')
-    .eq('album_id', v.album.id)
+    .eq(v.mio ? 'mi_album_id' : 'album_id', v.album.id)
     .order('tomada_en', { ascending: true, nullsFirst: false })
     .order('nombre_archivo', { ascending: true })
     .range(desde, desde + TAM_PAGINA - 1);
@@ -613,6 +661,7 @@ async function moverSeleccion() {
 
 async function menuAlbum() {
   const a = vista.album;
+  if (vista.mio) return menuMiAlbum();
   const r = await ventana({
     titulo: a.nombre,
     html: `<p>${plural(a.num_fotos, 'foto', 'fotos')}</p>`,
@@ -694,7 +743,7 @@ async function abrirVisor(i) {
       <button class="btn" data-a="portada">${I.estrella} Portada</button>
       <button class="btn ${visorConCaras ? 'activa-caras' : ''}" data-a="caras">${I.persona} Caras</button>
       <button class="btn" data-a="marcar" ${visorConCaras ? '' : 'hidden'}>${I.mas} Marcar cara</button>
-      <button class="btn" data-a="borrar">${I.papelera} Borrar</button>
+      ${vista?.mio ? `<button class="btn" data-a="borrar">${I.cerrar} Quitar del álbum</button>` : `<button class="btn" data-a="borrar">${I.papelera} Borrar</button>`}
     </div>`;
   document.body.appendChild(el);
   const tecla = (e) => {
@@ -735,9 +784,17 @@ async function abrirVisor(i) {
       const ok = await ventana({ titulo: '¿Poner esta foto de portada?', html: `<p>Será la portada de «${esc(vista.album.nombre)}» para toda la familia.</p>`,
         acciones: [{ texto: 'Cancelar', valor: false }, { texto: 'Poner de portada', clase: 'primario', valor: true }] });
       if (!ok) return;
-      const { error } = await sb.from('albums').update({ portada_id: f.id }).eq('id', vista.album.id);
+      const { error } = await sb.from(vista.mio ? 'mis_albumes' : 'albums').update({ portada_id: f.id }).eq('id', vista.album.id);
       if (!error) { vista.album.portada_id = f.id; el.querySelector('[data-a=portada]').classList.add('activa'); }
       aviso(error ? 'No se pudo cambiar la portada' : 'Portada del álbum cambiada');
+    }
+    if (a === 'borrar' && vista.mio) {
+      const { error } = await sb.from('mis_albumes_fotos').delete().eq('mi_album_id', vista.album.id).eq('foto_id', f.id);
+      if (error) return aviso('No se pudo quitar');
+      aviso('Quitada del álbum (sigue en su carpeta)');
+      cerrarVisor();
+      pintarAlbum(vista.album.id, true);
+      return;
     }
     if (a === 'borrar') {
       if (!(await confirmar('¿Borrar esta foto?', 'Se borrará para toda la familia. No se puede deshacer.'))) return;
@@ -1331,7 +1388,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=31');
+    const m = await import('./caras.js?v=32');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
@@ -1341,7 +1398,7 @@ async function caras() {
 let modLibro = null;
 async function fotolibro() {
   if (!modLibro) {
-    const m = await import('./fotolibro.js?v=31');
+    const m = await import('./fotolibro.js?v=32');
     modLibro = m.crearFotolibro({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto });
   }
   return modLibro;
@@ -1349,15 +1406,193 @@ async function fotolibro() {
 
 // ---------- Presentación de un álbum (se carga solo cuando hace falta) ----------
 let modPresentacion = null;
-async function verPresentacion() {
+async function verPresentacion(soloElegidas = false) {
   const a = vista?.album;
   if (!a) return;
   if (!a.num_fotos) return aviso('El álbum no tiene fotos');
+  // con fotos seleccionadas, la presentación es solo de esas
+  const elegidas = soloElegidas || vista.seleccion.size ? vista.fotos.filter((f) => vista.seleccion.has(f.id)) : null;
+  if (soloElegidas && !elegidas.length) return aviso('Toca las fotos que quieras ver en la presentación');
   if (!modPresentacion) {
-    const m = await import('./presentacion.js?v=31');
+    const m = await import('./presentacion.js?v=32');
     modPresentacion = m.crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsFirmadas, mantenerDespierto, bucket: BUCKET });
   }
-  modPresentacion.abrir({ id: a.id, nombre: a.nombre, num_fotos: a.num_fotos, fechas: a.desde ? rangoFechas(a.desde, a.hasta) : '' });
+  if (elegidas?.length) {
+    const orden = [...elegidas].sort((x, y) => (x.tomada_en || '9').localeCompare(y.tomada_en || '9'));
+    const fechas = orden[0].tomada_en ? rangoFechas(orden[0].tomada_en, orden.filter((f) => f.tomada_en).at(-1).tomada_en) : '';
+    return modPresentacion.abrir({ id: a.id, nombre: a.nombre, num_fotos: orden.length, fechas, fotos: orden, seleccion: true });
+  }
+  modPresentacion.abrir({ id: a.id, nombre: a.nombre, num_fotos: a.num_fotos, fechas: a.desde ? rangoFechas(a.desde, a.hasta) : '', mio: vista.mio });
+}
+
+// ---------- Mis álbumes ----------
+let abrirSelectorAlEntrar = false;
+const faltaTabla = (e) => /does not exist|could not find|schema cache|42P01|PGRST20/i.test(`${e?.message} ${e?.code}`);
+const avisoFaltaSql = () => ventana({ titulo: 'Falta un paso en Supabase', html: '<p>Para usar «Mis álbumes» hay que pegar una vez el archivo <b>pegar_mis_albumes_en_supabase.sql</b> en el SQL Editor de Supabase.</p>' });
+
+async function crearMiAlbum() {
+  const nombre = await pedirTexto('Nuevo álbum', '', 'Nombre del álbum', 'Crear');
+  if (!nombre) return null;
+  const { data, error } = await sb.from('mis_albumes').insert({ nombre }).select('id').single();
+  if (error) { if (faltaTabla(error)) avisoFaltaSql(); else aviso('No se pudo crear el álbum'); return null; }
+  return data.id;
+}
+
+async function meterEnMiAlbum(miAlbumId, ids) {
+  for (let i = 0; i < ids.length; i += 500) {
+    const filas = ids.slice(i, i + 500).map((foto_id) => ({ mi_album_id: miAlbumId, foto_id }));
+    const { error } = await sb.from('mis_albumes_fotos').upsert(filas, { onConflict: 'mi_album_id,foto_id', ignoreDuplicates: true });
+    if (error) throw error;
+  }
+}
+
+// desde una carpeta: elegir a cuál de Mis álbumes van las fotos seleccionadas
+async function anadirAMiAlbum(ids) {
+  const { data, error } = await sb.from('mis_albumes_resumen').select('id, nombre, num_fotos').order('nombre');
+  if (error && faltaTabla(error)) { avisoFaltaSql(); return false; }
+  const lista = data || [];
+  let destino = await ventana({
+    titulo: `Añadir ${plural(ids.length, 'foto', 'fotos')} a…`,
+    html: `<p class="nota">Las fotos siguen también en esta carpeta.</p><ul class="lista-sel">${lista.map((a) => `<li class="clic" data-id="${a.id}"><span>${esc(a.nombre)}</span><small>${a.num_fotos}</small></li>`).join('') || '<li>Todavía no tenéis álbumes</li>'}</ul>`,
+    acciones: [{ texto: 'Nuevo álbum…', valor: 'nuevo' }, { texto: 'Cancelar', valor: null }],
+    alAbrir: (v, cerrar) => v.querySelectorAll('li[data-id]').forEach((li) => (li.onclick = () => cerrar(li.dataset.id))),
+  });
+  if (destino === 'nuevo') destino = await crearMiAlbum();
+  if (!destino) return false;
+  try {
+    await meterEnMiAlbum(destino, ids);
+    const nombre = lista.find((a) => a.id === destino)?.nombre;
+    aviso(`${plural(ids.length, 'foto añadida', 'fotos añadidas')}${nombre ? ` a «${nombre}»` : ' al álbum nuevo'}`);
+    return true;
+  } catch (e) { console.error(e); aviso('No se pudieron añadir las fotos'); return false; }
+}
+
+async function quitarDelMiAlbum() {
+  const ids = [...vista.seleccion];
+  if (!ids.length) return aviso('Toca las fotos que quieras quitar');
+  if (!(await confirmar(`¿Quitar ${plural(ids.length, 'foto', 'fotos')} del álbum?`, 'Solo se quitan de este álbum: siguen en su carpeta.', 'Quitar'))) return;
+  let fallo = false;
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await sb.from('mis_albumes_fotos').delete().eq('mi_album_id', vista.album.id).in('foto_id', ids.slice(i, i + 200));
+    if (error) fallo = true;
+  }
+  aviso(fallo ? 'Algunas fotos no se pudieron quitar' : 'Quitadas del álbum');
+  pintarAlbum(vista.album.id, true);
+}
+
+async function menuMiAlbum() {
+  const a = vista.album;
+  const r = await ventana({
+    titulo: a.nombre,
+    html: `<p>${plural(a.num_fotos, 'foto', 'fotos')} de vuestras carpetas</p>`,
+    acciones: [
+      { texto: 'Borrar álbum', clase: 'peligro', valor: 'borrar' },
+      { texto: 'Cambiar nombre', valor: 'nombre' },
+      { texto: '▶ Presentación con música', valor: 'presentacion' },
+      { texto: 'Cerrar', clase: 'primario', valor: null },
+    ],
+  });
+  if (r === 'presentacion') return verPresentacion();
+  if (r === 'nombre') {
+    const nombre = await pedirTexto('Cambiar nombre', a.nombre);
+    if (!nombre || nombre === a.nombre) return;
+    const { error } = await sb.from('mis_albumes').update({ nombre }).eq('id', a.id);
+    if (error) return aviso('No se pudo cambiar el nombre');
+    pintarAlbum(a.id, true);
+  }
+  if (r === 'borrar') {
+    if (!(await confirmar(`¿Borrar «${a.nombre}»?`, 'Se borra solo el álbum. Las fotos siguen en sus carpetas.', 'Borrar álbum'))) return;
+    const { error } = await sb.from('mis_albumes').delete().eq('id', a.id);
+    if (error) return aviso('No se pudo borrar el álbum');
+    aviso('Álbum borrado');
+    location.hash = '#/mis';
+  }
+}
+
+// Elegir fotos de cualquier carpeta para meterlas en el álbum abierto
+async function anadirDeCarpetas() {
+  const destino = vista.album;
+  const elegidas = new Set();
+  const velo = document.createElement('div');
+  velo.className = 'selector';
+  velo.innerHTML = `
+    <header class="cabecera">
+      <button class="btn icono plano" id="s-atras" aria-label="Atrás">${I.atras}</button>
+      <h1 id="s-titulo">Elige fotos<span class="sub" id="s-sub">para «${esc(destino.nombre)}»</span></h1>
+      <button class="btn primario" id="s-listo" disabled>Añadir</button>
+    </header>
+    <main class="contenedor" id="s-cuerpo"></main>`;
+  document.body.appendChild(velo);
+  const cuerpo = $('#s-cuerpo', velo), listo = $('#s-listo', velo), titulo = $('#s-titulo', velo);
+  const contar = () => { listo.disabled = !elegidas.size; listo.textContent = elegidas.size ? `Añadir ${elegidas.size}` : 'Añadir'; };
+  let enCarpeta = null, turno = 0;
+  const conImagenes = async (rutas) => {
+    const imgs = [...cuerpo.querySelectorAll('img[data-ruta]:not([src])')];
+    try {
+      const urls = await urlsFirmadas(imgs.map((i) => i.dataset.ruta));
+      imgs.forEach((i) => { i.onload = () => i.classList.add('lista'); i.src = urls[i.dataset.ruta]; });
+    } catch { /* sin miniaturas */ }
+    void rutas;
+  };
+  const carpetas = async () => {
+    enCarpeta = null; const yoTurno = ++turno;
+    titulo.firstChild.textContent = 'Elige una carpeta';
+    cuerpo.innerHTML = '<div class="cargando-pagina"><div class="spinner"></div></div>';
+    const { data } = await sb.from('albums_resumen').select('id, nombre, num_fotos, desde, hasta, portada_mini');
+    if (yoTurno !== turno) return;
+    const lista = (data || []).filter((a) => a.num_fotos).sort((a, b) => (b.hasta || '').localeCompare(a.hasta || ''));
+    cuerpo.innerHTML = `<p class="nota" style="margin:0 0 12px">Entra en una carpeta y toca las fotos. Puedes ir a varias carpetas antes de pulsar <b>Añadir</b>.</p>
+      <div class="albumes">${lista.map((a) => `<button class="album" data-id="${a.id}" style="background:none;border:0;padding:0;text-align:left;font:inherit">
+        <div class="portada">${a.portada_mini ? `<img data-ruta="${esc(a.portada_mini)}" alt="" loading="lazy">` : I.foto}</div>
+        <h3>${esc(a.nombre)}</h3><p>${plural(a.num_fotos, 'foto', 'fotos')}${a.desde ? ' · ' + esc(rangoFechas(a.desde, a.hasta)) : ''}</p></button>`).join('')}</div>`;
+    cuerpo.querySelectorAll('[data-id]').forEach((b) => (b.onclick = () => abrirCarpeta(lista.find((a) => a.id === b.dataset.id))));
+    conImagenes();
+  };
+  const abrirCarpeta = async (a) => {
+    enCarpeta = a; const yoTurno = ++turno;
+    titulo.firstChild.textContent = a.nombre;
+    cuerpo.innerHTML = '<div class="cargando-pagina"><div class="spinner"></div></div>';
+    const fotos = [];
+    for (let desde = 0; ; desde += 1000) {
+      const { data, error } = await sb.from('fotos').select('id, ruta_mini, tomada_en').eq('album_id', a.id)
+        .order('tomada_en', { ascending: true, nullsFirst: false }).order('nombre_archivo').range(desde, desde + 999);
+      if (error || yoTurno !== turno) break;
+      fotos.push(...data);
+      if (data.length < 1000) break;
+    }
+    if (yoTurno !== turno) return;
+    cuerpo.innerHTML = `<div class="barra"><button class="btn" id="s-todas">Elegir todas</button></div>
+      <div class="rejilla seleccionando">${fotos.map((f) => `<button class="miniatura${elegidas.has(f.id) ? ' elegida' : ''}" data-f="${f.id}"><img alt="" loading="lazy" decoding="async" data-ruta="${esc(f.ruta_mini)}"><span class="marca"></span></button>`).join('')}</div>`;
+    cuerpo.querySelector('.rejilla').onclick = (e) => {
+      const m = e.target.closest('.miniatura'); if (!m) return;
+      const id = m.dataset.f;
+      elegidas.has(id) ? elegidas.delete(id) : elegidas.add(id);
+      m.classList.toggle('elegida', elegidas.has(id)); contar();
+    };
+    $('#s-todas', cuerpo).onclick = () => {
+      const todas = fotos.every((f) => elegidas.has(f.id));
+      fotos.forEach((f) => (todas ? elegidas.delete(f.id) : elegidas.add(f.id)));
+      cuerpo.querySelectorAll('.miniatura').forEach((m) => m.classList.toggle('elegida', elegidas.has(m.dataset.f)));
+      $('#s-todas', cuerpo).textContent = todas ? 'Elegir todas' : 'Quitar todas';
+      contar();
+    };
+    velo.scrollTop = 0;
+    conImagenes();
+  };
+  $('#s-atras', velo).onclick = () => (enCarpeta ? carpetas() : velo.remove());
+  listo.onclick = async () => {
+    listo.disabled = true; listo.textContent = 'Añadiendo…';
+    try {
+      await meterEnMiAlbum(destino.id, [...elegidas]);
+      velo.remove();
+      aviso(`${plural(elegidas.size, 'foto añadida', 'fotos añadidas')}`);
+      pintarAlbum(destino.id, true);
+    } catch (e) {
+      console.error(e); contar();
+      if (faltaTabla(e)) avisoFaltaSql(); else aviso('No se pudieron añadir las fotos');
+    }
+  };
+  carpetas();
 }
 
 // ---------- Arranque ----------

@@ -1,6 +1,6 @@
 // Presentación de un álbum: las fotos pasan solas, con transiciones, el efecto Ken Burns
 // (la foto se mueve y se acerca despacio) y música. También se puede guardar como vídeo.
-import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica } from './musica.js?v=31';
+import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica } from './musica.js?v=32';
 
 const TRANSICIONES = { fundido: 'Fundido', deslizar: 'Deslizar', acercar: 'Acercar', azar: 'Variadas', ninguna: 'Sin transición' };
 const VELOCIDADES = [[3, 'Rápida'], [5, 'Normal'], [7, 'Lenta']];
@@ -25,11 +25,12 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
   }
   const guardarPrefs = (p) => { try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch {} };
 
-  async function fotosDelAlbum(albumId) {
+  // album.mio: uno de «Mis álbumes», con fotos de varias carpetas
+  async function fotosDelAlbum(album) {
     const fotos = [];
     for (let desde = 0; ; desde += 1000) {
-      const { data, error } = await sb.from('fotos').select('id, ruta_media, ruta_mini, tomada_en, ancho, alto')
-        .eq('album_id', albumId).order('tomada_en', { ascending: true, nullsFirst: false }).range(desde, desde + 999);
+      const { data, error } = await sb.from(album.mio ? 'fotos_de_mis_albumes' : 'fotos').select('id, ruta_media, ruta_mini, tomada_en, ancho, alto')
+        .eq(album.mio ? 'mi_album_id' : 'album_id', album.id).order('tomada_en', { ascending: true, nullsFirst: false }).range(desde, desde + 999);
       if (error) throw error;
       fotos.push(...data);
       if (data.length < 1000) return fotos;
@@ -38,7 +39,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
 
   // ---------- Diálogo de opciones ----------
   async function abrir(album) {
-    const { formatoVideo } = await import('./video.js?v=31');
+    const { formatoVideo } = await import('./video.js?v=32');
     const puedeGrabar = !!formatoVideo();
     const p = leerPrefs();
     const n = album.num_fotos || 0;
@@ -60,7 +61,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
     };
     await ventana({
       titulo: `Presentación de «${album.nombre}»`,
-      html: `<p>Las fotos pasan solas, con música, para verlas en el móvil, el ordenador o la tele.</p>
+      html: `${album.seleccion ? `<p><b>Solo con las ${n} fotos que has elegido.</b></p>` : ''}<p>Las fotos pasan solas, con música, para verlas en el móvil, el ordenador o la tele.</p>
         <p class="nota" style="margin:12px 0 6px;font-weight:600">Música <small>(toca una para escucharla)</small></p>
         <div class="chips-años">${chips(Object.entries(CANCIONES_PIXABAY).map(([k, v]) => [k, v.nombre]), 'm')}${chips(Object.entries(MUSICAS_APP), 'm')}${chips([['propia', '🎵 Una canción mía'], ['ninguna', 'Sin música']], 'm')}</div>
         <input type="file" id="p-cancion" accept="audio/*" hidden>
@@ -207,7 +208,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
   async function empezar(album, p, { grabar = false, ac, alTerminar } = {}) {
     aviso('Preparando la presentación…', 2500);
     let fotos;
-    try { fotos = album.fotos ? [...album.fotos] : await fotosDelAlbum(album.id); } catch { aviso('No se pudieron cargar las fotos'); return; }
+    try { fotos = album.fotos ? [...album.fotos] : await fotosDelAlbum(album); } catch { aviso('No se pudieron cargar las fotos'); return; }
     if (!fotos.length) { aviso('El álbum no tiene fotos'); return; }
     if (p.orden === 'azar') mezclar(fotos);
     try { const f = new FontFace('Dancing Script', 'url(js/vendor/fuentes/dancing-script-latin-600-normal.woff2)', { weight: '600' }); await f.load(); document.fonts.add(f); } catch {}
@@ -250,7 +251,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
     // grabadora
     let grabadora = null, trozos = [], formato = null;
     if (grabar) {
-      const { formatoVideo } = await import('./video.js?v=31');
+      const { formatoVideo } = await import('./video.js?v=32');
       formato = formatoVideo();
       const flujo = lienzo.captureStream(30);
       if (musica) destino.stream.getAudioTracks().forEach((t) => flujo.addTrack(t));
@@ -387,8 +388,9 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
   const enlace = (token) => new URL(`ver.html#${token}`, location.href.split('#')[0]).href;
 
   async function compartir(album, p) {
+    // una selección de fotos siempre crea un enlace nuevo; el álbum entero recuerda el suyo
     const todas = leerComp();
-    const ya = todas[album.id];
+    const ya = album.seleccion ? null : todas[album.id];
     const nota = p.musica === 'propia' ? '<p class="nota">Tu canción no se puede mandar por enlace: sonará «Pop para bailar». Si prefieres otra, elígela en la presentación y actualiza.</p>' : '';
     const r = await ventana({
       titulo: 'Compartir la presentación',
@@ -400,8 +402,8 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
              <li class="clic" data-op="subir"><span><b>Actualizar</b><br><small>El enlace sigue siendo el mismo.</small></span></li>
              <li class="clic" data-op="quitar"><span><b style="color:var(--peligro)">Dejar de compartir</b><br><small>El enlace deja de funcionar para todos.</small></span></li>
            </ul>${nota}`
-        : `<p>Se crea un enlace para que <b>cualquiera que lo reciba</b> vea la presentación de «${esc(album.nombre)}» en el móvil, el ordenador o la tele, con la música y las transiciones que has elegido. Sin cuenta ni contraseña.</p>
-           <p>Solo se ven las fotos de este álbum. El enlace es secreto y lo puedes anular cuando quieras. No ocupa espacio extra.</p>${nota}`,
+        : `<p>Se crea un enlace para que <b>cualquiera que lo reciba</b> vea la presentación de «${esc(album.nombre)}»${album.seleccion ? ` (solo las ${album.fotos.length} fotos elegidas)` : ''} en el móvil, el ordenador o la tele, con la música y las transiciones que has elegido. Sin cuenta ni contraseña.</p>
+           <p>Solo se ven ${album.seleccion ? 'esas fotos' : 'las fotos de este álbum'}. El enlace es secreto y lo puedes anular cuando quieras. No ocupa espacio extra.</p>${nota}`,
       acciones: ya ? [{ texto: 'Cerrar', valor: null }] : [{ texto: 'Cancelar', valor: null }, { texto: 'Crear el enlace', clase: 'primario', valor: 'subir' }],
       alAbrir: (v, cerrar) => v.querySelectorAll('[data-op]').forEach((li) => (li.onclick = () => cerrar(li.dataset.op))),
     });
@@ -425,7 +427,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
     token = token || (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '').slice(0, 40);
     aviso('Preparando el enlace…', 3000);
     try {
-      const fotos = await fotosDelAlbum(album.id);
+      const fotos = album.fotos || await fotosDelAlbum(album);
       if (!fotos.length) { aviso('El álbum no tiene fotos'); return null; }
       const rutas = fotos.map((f) => f.ruta_media || f.ruta_mini);
       const urls = new Map();
@@ -448,7 +450,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
         }
         throw error;
       }
-      const todas = leerComp(); todas[album.id] = { token, fecha: new Date().toISOString() }; guardarComp(todas);
+      if (!album.seleccion) { const todas = leerComp(); todas[album.id] = { token, fecha: new Date().toISOString() }; guardarComp(todas); }
       return token;
     } catch (e) {
       console.error(e);

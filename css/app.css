@@ -310,3 +310,21 @@ img { display: block; }
 .presentacion-opciones, .ventana .chips-años { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .ventana .chip-año { border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-weight: 600; font: inherit; font-weight: 600; }
 .ventana .chip-año.activo { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+
+/* Portada: pestañas Carpetas / Mis álbumes */
+.pestanas { display: flex; gap: 4px; margin: 0 0 14px; padding: 4px; background: var(--superficie-2); border-radius: 999px; width: fit-content; max-width: 100%; }
+.pestanas a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; text-decoration: none; color: var(--texto-suave); font-weight: 600; font-size: .95rem; }
+.pestanas a svg { width: 18px; height: 18px; }
+.pestanas a.activa { background: var(--superficie); color: var(--texto); box-shadow: var(--sombra); }
+
+/* Elegir fotos de cualquier carpeta para uno de Mis álbumes */
+.selector { position: fixed; inset: 0; z-index: 55; background: var(--fondo); overflow-y: auto; padding-bottom: calc(24px + var(--seguro-abajo)); }
+.selector .cabecera { position: sticky; top: 0; z-index: 2; }
+.selector .cabecera .btn.primario { white-space: nowrap; }
+
+/* Barra de selección: en el móvil solo iconos */
+.barra-seleccion .btn { white-space: nowrap; }
+@media (max-width: 560px) {
+  .barra-seleccion .txt { display: none; }
+  .barra-seleccion { gap: 6px; }
+}
