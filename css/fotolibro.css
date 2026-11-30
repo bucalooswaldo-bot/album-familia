@@ -110,3 +110,18 @@
 .h-flecha { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; width: 48px !important; height: 48px; }
 .h-flecha.izq { left: 10px; } .h-flecha.der { right: 10px; }
 @media (hover: none) { .h-flecha { top: auto; bottom: calc(14px + var(--seguro-abajo)); transform: none; } }
+
+/* Encuadre y textos libres */
+.ed-vista { position: relative; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.ed-vista:active { cursor: grabbing; }
+.ed-pista { margin: 8px 0 0; font-size: .8rem; }
+.sel-caja { position: absolute; pointer-events: none; outline: 2px solid #f5c518; outline-offset: 1px; box-shadow: 0 0 0 9999px rgba(0,0,0,.08); }
+.sel-caja.es-texto { outline-style: dashed; box-shadow: none; }
+.panel-sel { background: var(--superficie-2); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+.panel-sel input[type="range"] { width: 100%; accent-color: var(--acento); }
+.letras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.letra { border: 1px solid var(--borde); background: var(--superficie); border-radius: 10px; padding: 6px 4px; cursor: pointer; color: var(--texto); line-height: 1.3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.letra.activo { border-color: var(--acento); background: var(--acento-suave); }
+.muestras { flex-wrap: wrap; align-items: center; }
+.muestra.activa { box-shadow: 0 0 0 2px var(--acento); }
+.muestras input[type="color"] { width: 34px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }
