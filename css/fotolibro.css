@@ -125,3 +125,14 @@
 .muestras { flex-wrap: wrap; align-items: center; }
 .muestra.activa { box-shadow: 0 0 0 2px var(--acento); }
 .muestras input[type="color"] { width: 34px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }
+
+/* Borrar fotolibros y añadir/quitar páginas */
+.libro-tarjeta { position: relative; min-width: 0; }
+.borrar-libro { position: absolute; top: 6px; right: 6px; width: 36px !important; min-height: 36px; background: rgba(255,255,255,.92); color: var(--peligro); box-shadow: var(--sombra); }
+.hoja { display: block; }
+.hoja-acc { position: absolute; top: 6px; right: 6px; z-index: 3; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+.hoja:hover .hoja-acc, .hoja:focus-within .hoja-acc { opacity: 1; }
+@media (hover: none) { .hoja-acc { opacity: 1; } }
+.hoja-acc .btn { width: 32px !important; min-height: 32px; padding: 0; background: rgba(255,255,255,.94); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.hoja-acc .btn svg { width: 17px; height: 17px; }
+.hoja-acc [data-menos] { color: var(--peligro); }
