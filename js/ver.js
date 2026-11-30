@@ -1,7 +1,7 @@
 // Página pública: hojear un fotolibro compartido por enlace (ver.html#código).
 // Solo lee las páginas ya montadas del almacén público "compartidos"; no necesita cuenta.
 import { CONFIG } from './config.js';
-import { hojear } from './hojear.js?v=28';
+import { hojear } from './hojear.js?v=29';
 
 const raiz = document.getElementById('ver');
 const token = location.hash.replace(/^#/, '').replace(/[^a-z0-9]/gi, '');

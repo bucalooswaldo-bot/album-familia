@@ -4,8 +4,8 @@
 // Todo se hace en el navegador; el libro se guarda en este dispositivo.
 
 import { CONFIG } from './config.js';
-import { hojear } from './hojear.js?v=28';
-import { MUSICAS, musicaDelTema } from './musica.js?v=28';
+import { hojear } from './hojear.js?v=29';
+import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica, musicaDelTema } from './musica.js?v=29';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const may = (t) => t ? t[0].toUpperCase() + t.slice(1) : t;
@@ -209,7 +209,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=28'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=29'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
@@ -1098,11 +1098,22 @@ export function crearFotolibro(ctx) {
 
   async function dialogoVideo() {
     const { libro } = ed;
-    const { formatoVideo } = await import('./video.js?v=28');
+    const { formatoVideo } = await import('./video.js?v=29');
     const puedeGrabar = !!formatoVideo();
     let estilo = libro.musica || musicaDelTema(libro.tema), segundos = libro.segundos || 3.5;
-    const opciones = Object.entries(MUSICAS).map(([k, v]) => [k, v]);
-    opciones.splice(3, 0, ['propia', '🎵 Una canción mía']);
+    const chips = (lista) => lista.map(([k, v]) => `<button class="chip-año" data-m="${k}">${esc(v)}</button>`).join('');
+    // al elegir una música suena un trocito para escucharla
+    let muestra = null;
+    const callar = () => { if (muestra) { muestra.parar(0.4); muestra = null; } };
+    const escuchar = (m) => {
+      callar();
+      if (m === 'ninguna' || (m === 'propia' && !ed.cancion)) return;
+      try {
+        const yo = crearMusica(m === 'propia' ? 'ninguna' : m, { cancion: m === 'propia' ? ed.cancion : null });
+        muestra = yo; yo.empezar();
+        setTimeout(() => { if (muestra === yo) callar(); }, 12000);
+      } catch {}
+    };
     const duracion = () => {
       const s = Math.round(2.4 + Math.floor(libro.paginas.length / 2) * segundos + 3);
       return s < 60 ? `${s} segundos` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
@@ -1111,8 +1122,11 @@ export function crearFotolibro(ctx) {
     await ventana({
       titulo: 'Vídeo con música',
       html: `<p>Las páginas se pasan solas, doblándose, mientras suena la música.</p>
-        <p class="nota" style="margin:12px 0 6px;font-weight:600">Música</p>
-        <div class="chips-años" id="v-musica">${opciones.map(([k, v]) => `<button class="chip-año" data-m="${k}">${esc(v)}</button>`).join('')}</div>
+        <p class="nota" style="margin:12px 0 6px;font-weight:600">Música <small>(toca una para escucharla)</small></p>
+        <div class="chips-años">${chips(Object.entries(CANCIONES_PIXABAY).map(([k, v]) => [k, v.nombre]))}</div>
+        <p class="nota" style="margin:8px 0 6px">Tocadas por la app</p>
+        <div class="chips-años">${chips(Object.entries(MUSICAS_APP))}${chips([['propia', '🎵 Una canción mía'], ['ninguna', 'Sin música']])}</div>
+        <p class="nota" style="margin:2px 0 0;font-size:.75rem">Canciones de Pixabay (licencia de Pixabay).</p>
         <input type="file" id="v-cancion" accept="audio/*" hidden>
         <p class="nota" id="v-cancion-nombre" hidden></p>
         <p class="nota" style="margin:12px 0 6px;font-weight:600">Velocidad</p>
@@ -1120,10 +1134,10 @@ export function crearFotolibro(ctx) {
         <p class="nota" id="v-dur"></p>
         ${puedeGrabar ? '' : '<p class="nota">Este navegador no puede grabar vídeo. Prueba desde Chrome o desde el iPhone con Safari.</p>'}`,
       acciones: [
-        { texto: 'Cerrar', valor: null },
-        { texto: '▶ Verlo ahora', valor: () => { guardarEleccion(); verLibro(0, true); return 'ver'; } },
+        { texto: 'Cerrar', valor: () => { callar(); guardarEleccion(); return null; } },
+        { texto: '▶ Verlo ahora', valor: () => { callar(); guardarEleccion(); verLibro(0, true); return 'ver'; } },
         ...(puedeGrabar ? [{ texto: 'Descargar vídeo', clase: 'primario', valor: () => {
-          guardarEleccion();
+          callar(); guardarEleccion();
           // el sonido tiene que arrancar en el mismo toque
           const ac = new (window.AudioContext || window.webkitAudioContext)();
           ac.resume?.();
@@ -1143,9 +1157,12 @@ export function crearFotolibro(ctx) {
         v.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
           estilo = b.dataset.m;
           if (estilo === 'propia') v.querySelector('#v-cancion').click();
+          escuchar(estilo);
           marcar();
         }));
-        v.querySelector('#v-cancion').onchange = (e) => { const f = e.target.files[0]; if (f) ed.cancion = f; marcar(); };
+        v.querySelector('#v-cancion').onchange = (e) => { const f = e.target.files[0]; if (f) { ed.cancion = f; escuchar('propia'); } marcar(); };
+        // si se cierra tocando fuera o con Escape, que deje de sonar
+        new MutationObserver((_, o) => { if (!v.isConnected) { callar(); o.disconnect(); } }).observe(document.body, { childList: true });
         v.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { segundos = +b.dataset.s; marcar(); }));
         marcar();
       },
@@ -1154,7 +1171,7 @@ export function crearFotolibro(ctx) {
 
   async function grabarVideo(ac) {
     const { libro } = ed;
-    const { hacerVideo } = await import('./video.js?v=28');
+    const { hacerVideo } = await import('./video.js?v=29');
     const m = musicaLibro(libro);
     const control = { parar: false };
     const capa = document.createElement('div');
