@@ -205,7 +205,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=15'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=22'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
@@ -629,26 +629,36 @@ export function crearFotolibro(ctx) {
     return libro;
   }
 
-  // Elige las mejores fotos si hay demasiadas: quita ráfagas casi iguales y reparte por el tiempo
+  // Elige las mejores fotos si hay demasiadas: quita ráfagas casi iguales y reparte por el tiempo.
+  // Si caben todas, no quita ninguna (ojo: fotos sin fecha de cámara llevan la del archivo y pueden parecer ráfagas).
   function escoger(fotos, objetivo, personas) {
     const orden = fotos.slice().sort((a, b) => (a.t || '9').localeCompare(b.t || '9'));
+    if (orden.length <= objetivo) return orden.map((f) => f.id);
     const puntos = (f) => (f.ncaras || 0) * 2 + (personas.length ? personas.filter((p) => f.pers?.includes(p)).length * 3 : 0) + (f.w * f.h > 3e6 ? 1 : 0);
+    const repartir = (lista, n) => {
+      const res = [], paso = lista.length / n;
+      for (let i = 0; i < n; i++) {
+        const tramo = lista.slice(Math.floor(i * paso), Math.max(Math.floor(i * paso) + 1, Math.floor((i + 1) * paso)));
+        res.push(tramo.reduce((a, b) => (puntos(b) > puntos(a) ? b : a)));
+      }
+      return res;
+    };
     // 1) ráfagas: fotos a menos de 20 s entre sí → la mejor
-    const sinRafagas = [];
+    const sinRafagas = [], quitadas = [];
     for (const f of orden) {
       const prev = sinRafagas.at(-1);
-      if (prev && f.t && prev.t && Math.abs(new Date(f.t) - new Date(prev.t)) < 20000) { if (puntos(f) > puntos(prev)) sinRafagas[sinRafagas.length - 1] = f; }
-      else sinRafagas.push(f);
+      if (prev && f.t && prev.t && Math.abs(new Date(f.t) - new Date(prev.t)) < 20000) {
+        if (puntos(f) > puntos(prev)) { quitadas.push(prev); sinRafagas[sinRafagas.length - 1] = f; } else quitadas.push(f);
+      } else sinRafagas.push(f);
     }
-    if (sinRafagas.length <= objetivo) return sinRafagas.map((f) => f.id);
-    // 2) repartir: en cada tramo de tiempo, la de más puntos
-    const res = [];
-    const paso = sinRafagas.length / objetivo;
-    for (let i = 0; i < objetivo; i++) {
-      const tramo = sinRafagas.slice(Math.floor(i * paso), Math.max(Math.floor(i * paso) + 1, Math.floor((i + 1) * paso)));
-      res.push(tramo.reduce((a, b) => (puntos(b) > puntos(a) ? b : a)).id);
+    // 2) si quitando ráfagas faltan fotos, se recuperan algunas repartidas
+    if (sinRafagas.length < objetivo) {
+      const extra = repartir(quitadas, objetivo - sinRafagas.length);
+      const ids = new Set([...sinRafagas, ...extra].map((f) => f.id));
+      return orden.filter((f) => ids.has(f.id)).map((f) => f.id);
     }
-    return res;
+    // 3) repartir: en cada tramo de tiempo, la de más puntos
+    return repartir(sinRafagas, objetivo).map((f) => f.id);
   }
 
   // ---------- Datos de Supabase ----------

@@ -1327,7 +1327,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=21');
+    const m = await import('./caras.js?v=22');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
@@ -1337,7 +1337,7 @@ async function caras() {
 let modLibro = null;
 async function fotolibro() {
   if (!modLibro) {
-    const m = await import('./fotolibro.js?v=15');
+    const m = await import('./fotolibro.js?v=22');
     modLibro = m.crearFotolibro({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto });
   }
   return modLibro;
