@@ -1,8 +1,11 @@
 // Hojear un fotolibro como un libro de verdad. Lo usan "Ver como libro" (dentro de la app)
 // y la página pública ver.html. Quien lo llama decide qué hay en cada página con `cara`.
-//  - Móvil de pie: una página grande cada vez, que gira como una hoja.
+// Las hojas se doblan como papel (StPageFlip): se pueden arrastrar desde cualquier esquina
+// y se doblan por arriba o por abajo según dónde se toquen.
+//  - Móvil de pie: una página grande cada vez.
 //  - Móvil tumbado u ordenador: el libro abierto; en el móvil ocupa toda la pantalla
 //    y los textos y botones se esconden para no tapar nada.
+import { PageFlip } from './vendor/page-flip.module.js';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONO = {
@@ -27,179 +30,161 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  * @param {number} [o.pagina]   página por la que abrir
  */
 export function hojear({ titulo, n, asp, cara, mejorar, alCerrar, pie = '', dentro = document.body, pagina = 0 }) {
-  const tactil = () => matchMedia('(hover: none)').matches;
+  // móvil o tableta: dedo en vez de ratón, o pantalla muy bajita (móvil tumbado)
+  const movil = () => matchMedia('(pointer: coarse)').matches || innerHeight < 520
+    || (navigator.maxTouchPoints > 0 && Math.min(innerWidth, innerHeight) < 600);
   const pantallaCompleta = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
   const velo = document.createElement('div');
   velo.className = 'hojeador';
   velo.innerHTML = `
+    <div class="h-escena" id="h-escena"></div>
     <div class="h-arriba">
       <span class="h-titulo"><b>${esc(titulo)}</b><small id="h-info"></small></span>
       ${pantallaCompleta ? `<button class="btn icono" id="h-pantalla" aria-label="Pantalla completa">${ICONO.ampliar}</button>` : ''}
       ${alCerrar ? `<button class="btn icono" id="h-cerrar" aria-label="Cerrar">${ICONO.cerrar}</button>` : ''}
     </div>
-    <div class="h-escena"><div class="h-libro" id="h-libro"></div></div>
     <div class="h-abajo"><div class="h-barra"><i></i></div><span class="h-pista" id="h-pista"></span>${pie ? `<span class="h-firma">${esc(pie)}</span>` : ''}</div>
     <button class="btn icono h-flecha izq" id="h-ant" aria-label="Página anterior">${ICONO.izq}</button>
     <button class="btn icono h-flecha der" id="h-sig" aria-label="Página siguiente">${ICONO.der}</button>`;
   dentro.appendChild(velo);
   const $ = (s) => velo.querySelector(s);
-  const librito = $('#h-libro');
+  const escena = $('#h-escena');
 
   let modo = null;   // 'una' (móvil de pie) | 'doble'
-  let hojas = 0;     // hojas que se pueden pasar
-  let actual = 0;    // hojas ya pasadas
-  let ancho = 0;     // ancho de una página en px
+  let libro = null;  // PageFlip
+  let caja = null;   // donde vive el libro
+  let actual = Math.min(n - 1, Math.max(0, pagina));
   const llenas = new Set();
 
-  const hoja = (k) => librito.querySelector(`.h-hoja[data-k="${k}"]`);
-  const caraDe = (p) => (modo === 'una' ? hoja(p)?.querySelector('.h-delante') : hoja(Math.floor(p / 2))?.querySelector(p % 2 ? '.h-detras' : '.h-delante')) || null;
-  // primera página a la vista, la que se conserva al girar el móvil
-  const primera = () => (modo === 'una' ? actual : Math.max(0, 2 * actual - 1));
-  const aLaVista = () => (modo === 'una' ? [actual] : [2 * actual - 1, 2 * actual]).filter((p) => p >= 0 && p < n);
-  const cerca = () => {
-    const ps = modo === 'una' ? [actual - 1, actual, actual + 1, actual + 2] : [2 * actual - 3, 2 * actual - 2, 2 * actual - 1, 2 * actual, 2 * actual + 1, 2 * actual + 2];
-    return ps.filter((p) => p >= 0 && p < n);
+  const caraDe = (p) => caja?.querySelector(`.h-pag[data-p="${p}"]`) || null;
+  const ancho = () => libro?.getRender().getRect().pageWidth || 300;
+  const aLaVista = () => {
+    if (modo === 'una' || actual === 0) return [actual];
+    return [actual, actual + 1].filter((p) => p < n);
   };
+  function llenar() {
+    const w = ancho();
+    for (let p = actual - 2; p <= actual + 3; p++) {
+      if (p < 0 || p >= n || llenas.has(p)) continue;
+      const el = caraDe(p);
+      if (el) { cara(p, el, w); llenas.add(p); }
+    }
+  }
 
   function montar(nuevo) {
-    const p0 = modo ? primera() : Math.min(n - 1, Math.max(0, pagina));
+    if (libro) { actual = libro.getCurrentPageIndex(); libro.destroy(); }
     modo = nuevo;
     velo.classList.toggle('una', modo === 'una');
     velo.classList.toggle('doble', modo === 'doble');
+    velo.classList.toggle('tactil', movil());
     llenas.clear();
-    if (modo === 'una') {
-      // cada página es una hoja; por detrás, papel
-      hojas = n - 1;
-      actual = p0;
-      librito.innerHTML = '<div class="h-canto"></div>' + Array.from({ length: n }, (_, k) => `<div class="h-hoja" data-k="${k}">
-        <div class="h-cara h-delante"></div><div class="h-cara h-detras h-papel"></div></div>`).join('');
-    } else {
-      // hoja k: delante la página 2k, detrás la 2k+1
-      hojas = Math.ceil(n / 2);
-      actual = Math.ceil(p0 / 2);
-      librito.innerHTML = Array.from({ length: hojas }, (_, k) => `<div class="h-hoja" data-k="${k}">
-        <div class="h-cara h-delante"></div><div class="h-cara h-detras${2 * k + 1 < n ? '' : ' h-vacia'}"></div></div>`).join('');
-    }
-    medir();
-    colocar(true);
-  }
-
-  function medir() {
-    const W = velo.clientWidth, H = velo.clientHeight;
-    const alto = $('.h-arriba').offsetHeight + $('.h-abajo').offsetHeight;
-    let pw;
-    if (modo === 'una') pw = Math.min(W - 34, (H - alto - 16) * asp);
-    else if (tactil()) pw = Math.min((W - 12) / 2, (H - 8) * asp);          // a toda la pantalla
-    else pw = Math.min((W - 150) / 2, (H - alto - 24) * asp);
-    pw = Math.max(80, Math.floor(pw));
-    if (pw !== ancho) { ancho = pw; llenas.clear(); librito.querySelectorAll('.h-delante, .h-detras:not(.h-papel)').forEach((c) => { c.innerHTML = ''; }); }
-    librito.style.setProperty('--pw', `${pw}px`);
-    librito.style.setProperty('--ph', `${Math.round(pw / asp)}px`);
-  }
-
-  function llenar() {
-    for (const p of cerca()) {
-      if (llenas.has(p)) continue;
-      const el = caraDe(p);
-      if (el) { cara(p, el, ancho); llenas.add(p); }
-    }
+    escena.innerHTML = '<div class="h-libro"></div>';
+    caja = escena.firstChild;
+    // hueco para el libro: de pie deja sitio arriba y abajo; tumbado en el móvil, toda la pantalla
+    const arriba = $('.h-arriba').offsetHeight, abajo = $('.h-abajo').offsetHeight;
+    const m = modo === 'una' ? [arriba, 10, abajo, 10] : movil() ? [4, 4, 4, 4] : [arriba + 4, 74, abajo + 4, 74];
+    Object.assign(caja.style, { top: `${m[0]}px`, right: `${m[1]}px`, bottom: `${m[2]}px`, left: `${m[3]}px` });
+    const paginas = Array.from({ length: n }, (_, p) => {
+      const d = document.createElement('div');
+      d.className = `h-pag ${p % 2 ? 'izq' : 'der'}`;
+      d.dataset.p = p;
+      return d;
+    });
+    const W = caja.clientWidth;
+    libro = new PageFlip(caja, {
+      width: 1000, height: Math.round(1000 / asp), size: 'stretch',
+      // con minWidth se decide si se ve una página o el libro abierto
+      minWidth: modo === 'una' ? Math.ceil(W / 2) + 2 : 20, maxWidth: 4000, minHeight: 20, maxHeight: 4000,
+      autoSize: false, usePortrait: true, showCover: true, startPage: actual,
+      flippingTime: 850, maxShadowOpacity: 0.45, drawShadow: true, showPageCorners: !movil(),
+      mobileScrollSupport: false, swipeDistance: 25,
+    });
+    caja.style.minWidth = '0'; caja.style.minHeight = '0';
+    libro.loadFromHTML(paginas);
+    libro.on('flip', (e) => { actual = e.data; colocar(); });
+    // un toque rápido con el dedo también pasa la hoja (la librería solo lo hace al arrastrar);
+    // se dobla por arriba o por abajo según dónde se toque
+    let toque = null;
+    caja.addEventListener('touchstart', (e) => { const t = e.touches[0]; toque = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: Date.now() } : null; }, { passive: true });
+    caja.addEventListener('touchend', (e) => {
+      const t = e.changedTouches[0], a = toque; toque = null;
+      if (!a || Date.now() - a.t > 240 || Math.hypot(t.clientX - a.x, t.clientY - a.y) > 12 || libro.getState() !== 'read') return;
+      const r = caja.querySelector('.stf__block').getBoundingClientRect(), b = libro.getRender().getRect();
+      const x = t.clientX - r.left - b.left, y = t.clientY - r.top - b.top;
+      if (x < 0 || x > b.width || y < 0 || y > b.height) return;
+      const esquina = y < b.height / 2 ? 'top' : 'bottom';
+      // getRect mide siempre dos páginas; con una sola, la que se ve es la de la derecha
+      const pw = b.pageWidth;
+      if (modo === 'una' && x < pw) return;
+      const atras = modo === 'una' ? x - pw < pw * 0.3 : actual > 0 && x < pw;
+      if (atras) libro.flipPrev(esquina); else libro.flipNext(esquina);
+    }, { passive: true });
+    libro.on('changeState', (e) => { if (e.data === 'user_fold' || e.data === 'flipping') llenar(); });
+    colocar();
   }
 
   function colocar() {
-    for (let k = 0; k < librito.querySelectorAll('.h-hoja').length; k++) {
-      const h = hoja(k), pasada = k < actual;
-      h.classList.toggle('pasada', pasada);
-      h.style.zIndex = pasada ? k + 1 : 1000 - k;
-    }
-    librito.classList.toggle('cerrado', modo === 'doble' && actual === 0);
-    librito.classList.toggle('final', modo === 'doble' && actual === hojas && n % 2 === 0);
-    librito.classList.toggle('ultima', modo === 'una' && actual >= n - 1);
     llenar();
     let info, hecho;
     if (modo === 'una') {
       info = actual === 0 ? `Portada · ${n} páginas` : `Página ${actual + 1} de ${n}`;
       hecho = (actual + 1) / n;
     } else {
-      const i = 2 * actual - 1, d = 2 * actual;
-      info = actual === 0 ? `Portada · ${n} páginas` : d < n ? `Páginas ${i + 1}–${d + 1} de ${n}` : `Página ${i + 1} de ${n}`;
+      const d = actual + 1;
+      info = actual === 0 ? `Portada · ${n} páginas` : d < n ? `Páginas ${actual + 1}–${d + 1} de ${n}` : `Página ${actual + 1} de ${n}`;
       hecho = Math.min(n, d + 1) / n;
     }
     $('#h-info').textContent = info;
     $('.h-barra i').style.width = `${Math.round(hecho * 100)}%`;
-    $('#h-pista').textContent = modo === 'una'
-      ? (actual === 0 ? 'Desliza o toca el borde derecho para pasar' : '')
-      : (tactil() ? 'Toca en el centro para ver u ocultar los botones' : 'Toca un lado del libro o usa las flechas');
+    $('#h-pista').textContent = actual > 0 ? ''
+      : movil() ? (modo === 'una' ? 'Arrastra la esquina de la hoja o toca un lado para pasar' : 'Arrastra una esquina para pasar · toca fuera del libro para ver los botones')
+      : 'Arrastra una esquina o toca un lado del libro para pasar';
     $('#h-ant').disabled = actual === 0;
-    $('#h-sig').disabled = actual >= hojas;
-    if (mejorar) { clearTimeout(colocar.t); colocar.t = setTimeout(() => velo.isConnected && mejorar(aLaVista(), caraDe, ancho), 350); }
-  }
-
-  function ir(d) {
-    const a = Math.min(hojas, Math.max(0, actual + d));
-    if (a === actual) return;
-    const k = d > 0 ? actual : a; // la hoja que gira va por encima mientras se mueve
-    actual = a;
-    colocar();
-    const h = hoja(k);
-    h.style.zIndex = 2000;
-    clearTimeout(h.t);
-    h.t = setTimeout(() => { h.style.zIndex = k < actual ? k + 1 : 1000 - k; }, 950);
-    if (modo === 'doble' && tactil()) esconder();
+    $('#h-sig').disabled = (modo === 'una' || actual === 0 ? actual : actual + 1) >= n - 1;
+    if (mejorar) { clearTimeout(colocar.t); colocar.t = setTimeout(() => velo.isConnected && mejorar(aLaVista(), caraDe, ancho()), 350); }
   }
 
   // textos y botones que se esconden (libro abierto en el móvil)
   const mostrar = (si) => velo.classList.toggle('limpio', !si);
-  const esconder = () => { clearTimeout(esconder.t); esconder.t = setTimeout(() => mostrar(false), 2500); };
+  const esconder = () => { clearTimeout(esconder.t); esconder.t = setTimeout(() => { if (modo === 'doble' && movil()) mostrar(false); }, 2500); };
+  velo.addEventListener('pointerdown', (e) => {
+    if (!(modo === 'doble' && movil())) return;
+    if (e.target.closest('.h-pag, button')) return;
+    const ver = velo.classList.contains('limpio');
+    mostrar(ver);
+    if (ver) esconder();
+  });
 
   function pantalla() {
     const d = document;
     if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    else (velo.requestFullscreen || velo.webkitRequestFullscreen).call(velo).catch?.(() => {});
+    else (velo.requestFullscreen || velo.webkitRequestFullscreen).call(velo)?.catch?.(() => {});
   }
   const alPantalla = () => {
-    const b = $('#h-pantalla'), dentroPC = !!(document.fullscreenElement || document.webkitFullscreenElement);
-    if (b) { b.innerHTML = dentroPC ? ICONO.reducir : ICONO.ampliar; b.setAttribute('aria-label', dentroPC ? 'Salir de pantalla completa' : 'Pantalla completa'); }
+    const b = $('#h-pantalla'), si = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (b) { b.innerHTML = si ? ICONO.reducir : ICONO.ampliar; b.setAttribute('aria-label', si ? 'Salir de pantalla completa' : 'Pantalla completa'); }
   };
 
-  // tocar: en el libro abierto del móvil, el centro enseña los botones y los lados pasan;
-  // con una sola página, el borde izquierdo vuelve y el resto avanza
-  $('.h-escena').onclick = (e) => {
-    const r = velo.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
-    if (modo === 'una') return ir(x < 0.3 ? -1 : 1);
-    if (tactil()) {
-      if (x > 0.32 && x < 0.68) { const ver = velo.classList.contains('limpio'); mostrar(ver); if (ver) esconder(); return; }
-      return ir(x < 0.5 ? -1 : 1);
-    }
-    const b = librito.getBoundingClientRect();
-    ir(e.clientX > b.left + b.width / 2 ? 1 : -1);
-  };
-  let x0 = null, y0 = 0;
-  velo.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  velo.addEventListener('touchend', (e) => {
-    if (x0 == null) return;
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-    x0 = null;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) ir(dx < 0 ? 1 : -1);
-  }, { passive: true });
-  $('#h-ant').onclick = () => ir(-1);
-  $('#h-sig').onclick = () => ir(1);
+  $('#h-ant').onclick = () => libro?.flipPrev('bottom');
+  $('#h-sig').onclick = () => libro?.flipNext('bottom');
   $('#h-pantalla')?.addEventListener('click', pantalla);
-  $('.h-arriba').addEventListener('click', () => { if (velo.classList.contains('doble') && tactil()) esconder(); });
-
   const tecla = (e) => {
     if (e.key === 'Escape' && alCerrar && !document.fullscreenElement) cerrar();
-    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); ir(1); }
-    if (e.key === 'ArrowLeft') ir(-1);
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); libro?.flipNext('bottom'); }
+    if (e.key === 'ArrowLeft') libro?.flipPrev('bottom');
   };
+  let medida = '';
   const elegir = () => {
     const nuevo = innerHeight > innerWidth && innerWidth < 760 ? 'una' : 'doble';
+    const ahora = `${nuevo} ${velo.clientWidth}x${velo.clientHeight}`;
     mostrar(true);
-    if (nuevo !== modo) montar(nuevo); else { medir(); colocar(); }
-    if (modo === 'doble' && tactil()) esconder();
+    if (ahora !== medida) { medida = ahora; montar(nuevo); }
+    esconder();
   };
-  const alCambiar = () => { clearTimeout(alCambiar.t); alCambiar.t = setTimeout(elegir, 150); };
+  const alCambiar = () => { clearTimeout(alCambiar.t); alCambiar.t = setTimeout(elegir, 200); };
   function cerrar() {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    try { libro?.destroy(); } catch {}
     velo.remove();
     document.removeEventListener('keydown', tecla);
     removeEventListener('resize', alCambiar);
