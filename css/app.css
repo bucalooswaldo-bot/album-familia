@@ -288,3 +288,4 @@ img { display: block; }
 .visor.dibujo .abajo > :not([data-a=marcar]) { display: none; }
 .visor.dibujo .capa-caras .caja { pointer-events: none; opacity: .5; }
 .aviso { pointer-events: none; }
+.caja.ignorada { border-style: dotted; border-color: rgba(255,255,255,.45); } .caja.ignorada span { background: rgba(0,0,0,.45); color: rgba(255,255,255,.8); font-weight: 500; }

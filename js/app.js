@@ -795,15 +795,16 @@ async function pintarCajas(f, i) {
   let lista;
   try {
     lista = await (await caras()).carasDeFoto(f, (t) => aviso(t, 8000));
-  } catch { aviso('No se pudieron cargar las caras'); return; }
+  } catch (e) { console.error(e); aviso(`No se pudieron cargar las caras (${e?.message || e}). Puedes marcarlas a mano con «Marcar cara».`, 8000); return; }
   if (visor?.i !== i || !visorConCaras) return;
   $('#aviso').hidden = true;
   if (!lista.length) aviso('No he encontrado caras. Pulsa «Marcar cara» y dibuja un recuadro sobre ella.', 5000);
+  else if (lista.every((c) => c.descartada)) aviso('Las caras de esta foto estaban ignoradas. Tócalas para ponerles nombre.', 5000);
   capa.querySelectorAll('.caja').forEach((b) => b.remove());
   capa.insertAdjacentHTML('afterbegin', lista.map((c, k) => {
     const nombre = c.persona?.nombre;
-    const etiqueta = nombre ? esc(nombre) : c.sugerida ? `¿${esc(c.sugerida.nombre)}?` : '¿Quién es?';
-    return `<button class="caja ${nombre ? 'con-nombre' : ''}" data-k="${k}" style="left:${c.x * 100}%;top:${c.y * 100}%;width:${c.w * 100}%;height:${c.h * 100}%"><span>${etiqueta}</span></button>`;
+    const etiqueta = nombre ? esc(nombre) : c.descartada ? 'Ignorada' : c.sugerida ? `¿${esc(c.sugerida.nombre)}?` : '¿Quién es?';
+    return `<button class="caja ${nombre ? 'con-nombre' : c.descartada ? 'ignorada' : ''}" data-k="${k}" style="left:${c.x * 100}%;top:${c.y * 100}%;width:${c.w * 100}%;height:${c.h * 100}%"><span>${etiqueta}</span></button>`;
   }).join(''));
   colocarCapa();
   capa.onclick = async (e) => {
@@ -1326,7 +1327,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=17');
+    const m = await import('./caras.js?v=18');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;

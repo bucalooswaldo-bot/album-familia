@@ -692,7 +692,7 @@ export function crearCaras(ctx) {
       const r = reconocer(c.d, m.huellas, c.no_es);
       if (r) c.sugerida = { id: r.pid, nombre: m.nombres.get(r.pid) };
     }
-    return data.filter((c) => !c.descartada);
+    return data; // las ignoradas también, para poder recuperarlas desde la foto
   }
 
   // Devuelve true si se cambió algo
@@ -771,7 +771,7 @@ export function crearCaras(ctx) {
       muestras = null;
       aviso('Cara guardada');
       return true;
-    } catch { aviso('No se pudo guardar la cara'); return false; }
+    } catch (e) { console.error(e); aviso(`No se pudo guardar la cara (${e?.message || e})`, 8000); return false; }
   }
 
   return { analizarPendientes, buscarEnAlbum, pintarCaras, pintarPersona, personasEnFoto, carasDeFoto, editarCara, crearCaraManual };
