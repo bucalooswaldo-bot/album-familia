@@ -59,16 +59,16 @@ export function crearCaras(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto } = ctx;
 
   // ---------- Análisis de fotos ----------
-  const analisis = { activo: false, parar: false, hechas: 0, total: 0, caras: 0, reconocidas: 0, fallos: 0, antes: '' };
+  const analisis = { activo: false, parar: false, hechas: 0, total: 0, caras: 0, reconocidas: 0, dudosas: 0, fallos: 0, antes: '', titulo: '' };
 
   function pintarAnalisis(fin = false) {
     const el = $('#subidas');
     el.hidden = false;
     if (fin) {
-      el.innerHTML = `<b>${analisis.parar ? 'Búsqueda de caras detenida' : analisis.antes ? 'Subida y caras terminadas' : 'Búsqueda de caras terminada'}</b>
+      el.innerHTML = `<b>${analisis.parar ? 'Búsqueda de caras detenida' : analisis.titulo || (analisis.antes ? 'Subida y caras terminadas' : 'Búsqueda de caras terminada')}</b>
         ${analisis.antes ? `<small>${analisis.antes}</small>` : ''}
-        <small>${plural(analisis.hechas, 'foto revisada', 'fotos revisadas')} · ${plural(analisis.caras, 'cara encontrada', 'caras encontradas')}${analisis.reconocidas ? ` · <b>${plural(analisis.reconocidas, 'reconocida sola', 'reconocidas solas')}</b>` : ''}${analisis.fallos ? ` · ${analisis.fallos} con error` : ''}</small>
-        ${analisis.caras > analisis.reconocidas ? '<div class="fila"><a class="btn" href="#/caras" onclick="this.closest(\'.subidas\').hidden=true">Revisar caras</a></div>' : ''}
+        <small>${analisis.total ? `${plural(analisis.hechas, 'foto revisada', 'fotos revisadas')} · ${plural(analisis.caras, 'cara encontrada', 'caras encontradas')}` : ''}${analisis.reconocidas ? ` · <b>${plural(analisis.reconocidas, 'reconocida sola', 'reconocidas solas')}</b>` : ''}${analisis.dudosas ? ` · ${plural(analisis.dudosas, 'dudosa', 'dudosas')} para revisar` : ''}${analisis.fallos ? ` · ${analisis.fallos} con error` : ''}</small>
+        ${analisis.caras > analisis.reconocidas || analisis.dudosas ? '<div class="fila"><a class="btn" href="#/caras" onclick="this.closest(\'.subidas\').hidden=true">Revisar caras</a></div>' : ''}
         <div class="fila"><button class="btn primario" id="cerrar-analisis">Vale</button></div>`;
       $('#cerrar-analisis').onclick = () => { el.hidden = true; };
       return;
@@ -146,14 +146,26 @@ export function crearCaras(ctx) {
     return { caras: filas.length, reconocidas };
   }
 
-  async function analizarPendientes(total, antes = '') {
+  // Evita analizar dos veces la misma foto (visor y búsqueda en segundo plano a la vez)
+  const enCurso = new Map(), yaHechas = new Set();
+  function analizarUna(api, foto, m) {
+    if (yaHechas.has(foto.id)) return Promise.resolve({ caras: 0, reconocidas: 0 });
+    if (!enCurso.has(foto.id)) {
+      enCurso.set(foto.id, analizarFoto(api, foto, m)
+        .then((r) => { yaHechas.add(foto.id); return r; })
+        .finally(() => enCurso.delete(foto.id)));
+    }
+    return enCurso.get(foto.id);
+  }
+
+  async function analizarPendientes(total, antes = '', { albumId, despues, titulo = '' } = {}) {
     if (analisis.activo) return;
     if (total == null) {
       const { count } = await sb.from('fotos').select('id', { count: 'exact', head: true }).eq('caras_analizadas', false);
       total = count || 0;
       if (!total) return;
     }
-    Object.assign(analisis, { activo: true, parar: false, hechas: 0, total, caras: 0, reconocidas: 0, fallos: 0, antes });
+    Object.assign(analisis, { activo: true, parar: false, hechas: 0, total, caras: 0, reconocidas: 0, dudosas: 0, fallos: 0, antes, titulo });
     mantenerDespierto(true);
     pintarAnalisis();
     try {
@@ -161,13 +173,15 @@ export function crearCaras(ctx) {
       const m = await cargarMuestras();
       const fallidas = new Set();
       while (!analisis.parar) {
+        if (!total) break;
         let q = sb.from('fotos').select('id, ruta_media').eq('caras_analizadas', false).order('created_at').limit(40);
+        if (albumId) q = q.eq('album_id', albumId);
         if (fallidas.size) q = q.not('id', 'in', `(${[...fallidas].join(',')})`);
         const { data, error } = await q;
         if (error || !data.length) break;
         for (const f of data) {
           if (analisis.parar) break;
-          try { const r = await analizarFoto(api, f, m); analisis.caras += r.caras; analisis.reconocidas += r.reconocidas; }
+          try { const r = await analizarUna(api, f, m); analisis.caras += r.caras; analisis.reconocidas += r.reconocidas; }
           catch { analisis.fallos++; fallidas.add(f.id); }
           analisis.hechas++;
           pintarAnalisis();
@@ -176,11 +190,54 @@ export function crearCaras(ctx) {
     } catch (e) {
       aviso('No se pudo cargar el reconocimiento de caras en este dispositivo');
     }
+    if (despues && !analisis.parar) {
+      try { await despues(); } catch { analisis.fallos++; }
+    }
     analisis.activo = false;
     muestras = null;
     mantenerDespierto(false);
     pintarAnalisis(true);
     if (location.hash.startsWith('#/caras')) pintarCaras();
+  }
+
+  // Revisa un álbum entero: busca caras en las fotos que falten y etiqueta solas las que reconoce
+  async function buscarEnAlbum(albumId, nombre) {
+    if (analisis.activo) return aviso('Ya estoy buscando caras. Espera a que termine.');
+    const { count } = await sb.from('fotos').select('id', { count: 'exact', head: true }).eq('album_id', albumId).eq('caras_analizadas', false);
+    await analizarPendientes(count || 0, '', { albumId, titulo: `Caras de «${nombre}» revisadas`, despues: () => etiquetarAlbum(albumId) });
+  }
+
+  async function etiquetarAlbum(albumId) {
+    const ids = [];
+    for (let desde = 0; ; desde += 1000) {
+      const { data, error } = await sb.from('fotos').select('id').eq('album_id', albumId).range(desde, desde + 999);
+      if (error) throw error;
+      ids.push(...data.map((f) => f.id));
+      if (data.length < 1000) break;
+    }
+    const lista = [];
+    for (let i = 0; i < ids.length; i += 150) {
+      const { data, error } = await sb.from('caras').select('id, foto_id, persona_id, confirmada, descartada, no_es, descriptor').in('foto_id', ids.slice(i, i + 150));
+      if (error) throw error;
+      lista.push(...data);
+    }
+    muestras = null;
+    const m = await cargarMuestras();
+    const ocupadas = new Set(lista.filter((c) => c.persona_id && c.confirmada).map((c) => `${c.foto_id}|${c.persona_id}`));
+    const porPersona = new Map();
+    for (const c of lista) {
+      if (c.persona_id || c.descartada) continue;
+      const r = reconocer(deTexto(c.descriptor), m.huellas, c.no_es);
+      if (!r) continue;
+      const k = `${c.foto_id}|${r.pid}`;
+      if (r.auto && !ocupadas.has(k)) {
+        ocupadas.add(k);
+        if (!porPersona.has(r.pid)) porPersona.set(r.pid, []);
+        porPersona.get(r.pid).push(c.id);
+      } else analisis.dudosas++;
+    }
+    for (const [pid, cids] of porPersona) { await asignar(cids, pid); analisis.reconocidas += cids.length; }
+    if (!analisis.reconocidas && !analisis.dudosas) analisis.titulo += ': no he reconocido a nadie más';
   }
 
   // ---------- Datos ----------
@@ -619,7 +676,7 @@ export function crearCaras(ctx) {
       if (!f?.caras_analizadas) {
         alAvisar?.('Buscando caras en esta foto…');
         const api = await cargarModelos(alAvisar);
-        await analizarFoto(api, foto, await cargarMuestras());
+        await analizarUna(api, foto, await cargarMuestras());
       }
       foto.caras_analizadas = true;
     }
@@ -717,5 +774,5 @@ export function crearCaras(ctx) {
     } catch { aviso('No se pudo guardar la cara'); return false; }
   }
 
-  return { analizarPendientes, pintarCaras, pintarPersona, personasEnFoto, carasDeFoto, editarCara, crearCaraManual };
+  return { analizarPendientes, buscarEnAlbum, pintarCaras, pintarPersona, personasEnFoto, carasDeFoto, editarCara, crearCaraManual };
 }

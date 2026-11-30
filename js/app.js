@@ -618,10 +618,12 @@ async function menuAlbum() {
       { texto: 'Borrar álbum', clase: 'peligro', valor: 'borrar' },
       { texto: 'Cambiar nombre', valor: 'nombre' },
       { texto: 'Hacer un fotolibro', valor: 'libro' },
+      { texto: 'Buscar caras en el álbum', valor: 'caras' },
       { texto: 'Cerrar', clase: 'primario', valor: null },
     ],
   });
   if (r === 'libro') { location.hash = `#/libro/nuevo?a=${a.id}`; return; }
+  if (r === 'caras') return buscarEnAlbum(a.id);
   if (r === 'nombre') {
     const nombre = await pedirTexto('Cambiar nombre', a.nombre);
     if (!nombre || nombre === a.nombre) return;
@@ -787,7 +789,7 @@ window.addEventListener('resize', colocarCapa);
 async function pintarCajas(f, i) {
   if (!visor) return;
   const capa = visor.el.querySelector('#v-capa');
-  capa.innerHTML = '';
+  capa.querySelectorAll('.caja').forEach((b) => b.remove());
   if (!visorConCaras) return;
   colocarCapa();
   let lista;
@@ -797,15 +799,16 @@ async function pintarCajas(f, i) {
   if (visor?.i !== i || !visorConCaras) return;
   $('#aviso').hidden = true;
   if (!lista.length) aviso('No he encontrado caras. Pulsa «Marcar cara» y dibuja un recuadro sobre ella.', 5000);
-  capa.innerHTML = lista.map((c, k) => {
+  capa.querySelectorAll('.caja').forEach((b) => b.remove());
+  capa.insertAdjacentHTML('afterbegin', lista.map((c, k) => {
     const nombre = c.persona?.nombre;
     const etiqueta = nombre ? esc(nombre) : c.sugerida ? `¿${esc(c.sugerida.nombre)}?` : '¿Quién es?';
     return `<button class="caja ${nombre ? 'con-nombre' : ''}" data-k="${k}" style="left:${c.x * 100}%;top:${c.y * 100}%;width:${c.w * 100}%;height:${c.h * 100}%"><span>${etiqueta}</span></button>`;
-  }).join('');
+  }).join(''));
   colocarCapa();
   capa.onclick = async (e) => {
     const b = e.target.closest('.caja');
-    if (!b) return;
+    if (!b || visor?.dibujando) return;
     e.stopPropagation();
     const c = lista[+b.dataset.k];
     // recorte de la cara para la ventana
@@ -818,8 +821,33 @@ async function pintarCajas(f, i) {
       cv.getContext('2d').drawImage(img, cx - lado / 2, cy - lado / 2, lado, lado, 0, 0, 160, 160);
       recorte = cv.toDataURL('image/jpeg', 0.85);
     } catch { /* sin recorte */ }
-    if (await (await caras()).editarCara(c, recorte)) { pintarCajas(f, i); pintarChips(f, i); }
+    if (await (await caras()).editarCara(c, recorte)) { pintarCajas(f, i); pintarChips(f, i); caraMarcada(f); }
   };
+}
+
+// Tras poner nombre a caras en un par de fotos, ofrecer buscarlas en el resto del álbum
+const fotosMarcadas = new Map(); // album_id -> Set(foto_id)
+const yaOfrecido = new Set();
+async function caraMarcada(f) {
+  const albumId = vista.album?.id;
+  if (!albumId || yaOfrecido.has(albumId) || vista.album.num_fotos < 3) return;
+  if (!fotosMarcadas.has(albumId)) fotosMarcadas.set(albumId, new Set());
+  const marcadas = fotosMarcadas.get(albumId);
+  marcadas.add(f.id);
+  if (marcadas.size < 2) return;
+  yaOfrecido.add(albumId);
+  const ok = await ventana({
+    titulo: '¿Busco a estas personas en el resto del álbum?',
+    html: `<p>Ya has puesto nombre a caras en ${marcadas.size} fotos. Puedo revisar las demás fotos de «${esc(vista.album.nombre)}» y etiquetar solas las caras que reconozca.</p>
+      <p class="nota">Las que no tenga claras te las dejo en Caras para que las confirmes.</p>`,
+    acciones: [{ texto: 'Ahora no', valor: false }, { texto: 'Buscar en el álbum', clase: 'primario', valor: true }],
+  });
+  if (ok) buscarEnAlbum(albumId);
+}
+async function buscarEnAlbum(albumId) {
+  const m = await caras();
+  await m.buscarEnAlbum(albumId, vista.album?.id === albumId ? vista.album.nombre : 'el álbum');
+  if (visor && vista.fotos[visor.i]) { const f = vista.fotos[visor.i]; pintarCajas(f, visor.i); pintarChips(f, visor.i); }
 }
 
 // Dibujar a mano un recuadro sobre una cara que el detector no vio
@@ -828,13 +856,15 @@ function modoDibujo(si) {
   visor.dibujando = si;
   const capa = visor.el.querySelector('#v-capa');
   capa.classList.toggle('dibujando', si);
-  visor.el.querySelector('[data-a=marcar]')?.classList.toggle('activa-caras', si);
-  if (si) aviso('Arrastra para dibujar un recuadro sobre la cara', 4000);
+  const bm = visor.el.querySelector('[data-a=marcar]');
+  if (bm) { bm.classList.toggle('activa-caras', si); bm.lastChild.textContent = si ? ' Cancelar' : ' Marcar cara'; }
+  visor.el.classList.toggle('dibujo', si);
+  visor.el.classList.remove('limpio');
+  if (si) aviso('Arrastra sobre la cara para dibujar un recuadro', 4000);
   capa.querySelector('.caja-nueva')?.remove();
   if (!si) { capa.onpointerdown = null; return; }
   colocarCapa();
   capa.onpointerdown = (e) => {
-    if (e.target.closest('.caja')) return;
     e.preventDefault();
     const r = capa.getBoundingClientRect();
     const x0 = (e.clientX - r.left) / r.width, y0 = (e.clientY - r.top) / r.height;
@@ -857,6 +887,7 @@ function modoDibujo(si) {
       const ok = await (await caras()).crearCaraManual(f, caja);
       nueva.remove();
       if (ok && visor?.i === i) { pintarCajas(f, i); pintarChips(f, i); }
+      if (ok) caraMarcada(f);
     };
     capa.setPointerCapture?.(e.pointerId);
     capa.addEventListener('pointermove', mover);
@@ -1295,7 +1326,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=16');
+    const m = await import('./caras.js?v=17');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;

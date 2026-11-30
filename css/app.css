@@ -185,7 +185,7 @@ img { display: block; }
 
 /* Panel de subidas */
 .subidas {
-  position: fixed; z-index: 40; right: 16px; bottom: calc(16px + var(--seguro-abajo)); width: min(360px, calc(100% - 32px));
+  position: fixed; z-index: 55; right: 16px; bottom: calc(16px + var(--seguro-abajo)); width: min(360px, calc(100% - 32px));
   background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; box-shadow: var(--sombra); padding: 14px 16px;
 }
 .subidas b { display: block; }
@@ -277,3 +277,14 @@ img { display: block; }
 .fila-nuevo .campo { flex: 1; min-width: 0; margin: 0; }
 .nota-fecha { font-size: .9rem; color: var(--texto-suave); margin: 12px 0 0; }
 .enlace { background: none; border: 0; padding: 0; font: inherit; color: var(--acento, #b5562f); text-decoration: underline; cursor: pointer; }
+/* Las barras del visor no tapan la foto: solo sus botones reciben toques */
+.visor .arriba, .visor .abajo { pointer-events: none; }
+.visor .arriba > *, .visor .abajo > * { pointer-events: auto; }
+.visor.limpio .arriba > *, .visor.limpio .abajo > * { pointer-events: none; }
+/* Dibujando una cara: toda la foto queda libre, solo se ve el botón para cancelar */
+.visor.dibujo .arriba, .visor.dibujo .flecha { opacity: 0; pointer-events: none; }
+.visor.dibujo .arriba > * { pointer-events: none; }
+.visor.dibujo .abajo { background: none; opacity: 1; }
+.visor.dibujo .abajo > :not([data-a=marcar]) { display: none; }
+.visor.dibujo .capa-caras .caja { pointer-events: none; opacity: .5; }
+.aviso { pointer-events: none; }
