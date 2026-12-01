@@ -1,7 +1,7 @@
 // Página pública: hojear un fotolibro o ver una presentación compartidos por enlace (ver.html#código).
 // Solo lee lo compartido del almacén público "compartidos"; no necesita cuenta.
 import { CONFIG } from './config.js';
-import { hojear } from './hojear.js?v=34';
+import { hojear } from './hojear.js?v=35';
 
 const raiz = document.getElementById('ver');
 const token = location.hash.replace(/^#/, '').replace(/[^a-z0-9]/gi, '');
@@ -36,7 +36,7 @@ async function iniciar() {
 async function presentacion(d) {
   const fotos = (d.fotos || []).map((u) => ({ ruta_media: u }));
   if (!fotos.length) return noDisponible();
-  const { crearPresentacion } = await import('./presentacion.js?v=34');
+  const { crearPresentacion } = await import('./presentacion.js?v=35');
   let despierto = null;
   const pres = crearPresentacion({
     esc, I: { cerrar: '✕', bajar: '' }, aviso: () => {},

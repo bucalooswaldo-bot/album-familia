@@ -3,7 +3,7 @@
 // (el almacén «adviento» no entrega la foto ni la frase de un día que aún no ha llegado en España).
 import { createClient } from './vendor/supabase.js';
 import { CONFIG } from './config.js';
-import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, diasEntre, LAZO, ordenCasillas } from './adviento-comun.js?v=34';
+import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, diasEntre, LAZO, ordenCasillas } from './adviento-comun.js?v=35';
 
 const $ = (s, el = document) => el.querySelector(s);
 const raiz = $('#adv');
@@ -263,7 +263,7 @@ async function verTodas() {
     try { const dia = await cargarDia(d); if (dia.foto) fotos.push({ ruta_media: dia.foto }); } catch {}
   }
   if (!fotos.length) return aviso('Aún no hay fotos para ver');
-  const { crearPresentacion } = await import('./presentacion.js?v=34');
+  const { crearPresentacion } = await import('./presentacion.js?v=35');
   let despierto = null;
   const pres = crearPresentacion({
     esc, I: { cerrar: '✕', bajar: '' }, aviso,

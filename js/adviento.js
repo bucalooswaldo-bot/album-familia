@@ -1,7 +1,7 @@
 // Calendario de Adviento: eliges a una persona por su cara y la app monta 24 casillas
 // (1–24 de diciembre) con fotos suyas, una frase bonita y un «¿Te acuerdas?».
 // Se comparte por enlace (WhatsApp) y cada casilla solo se abre en su día (adviento.html).
-import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, LAZO } from './adviento-comun.js?v=34';
+import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, LAZO } from './adviento-comun.js?v=35';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -233,7 +233,7 @@ export function crearAdviento({ sb, $, esc, plural, I, aviso, ventana, confirmar
     } catch (e) {
       console.error(e);
       if (faltaSql(e)) return avisoSql();
-      aviso('No se pudo crear el calendario. Comprueba la conexión.', 5000);
+      aviso(`No se pudo crear el calendario. ${e?.message || 'Comprueba la conexión.'}`, 7000);
     }
   }
 
@@ -242,32 +242,43 @@ export function crearAdviento({ sb, $, esc, plural, I, aviso, ventana, confirmar
     const filas = [];
     for (let desde = 0; ; desde += 1000) {
       const { data, error } = await sb.from('caras')
-        .select('w, h, foto:fotos(id, ruta_mini, ruta_media, tomada_en, album_id, album:albums(nombre))')
+        .select('w, h, foto:fotos(id, ruta_mini, ruta_media, tomada_en, album_id)')
         .eq('persona_id', personaId).eq('confirmada', true).range(desde, desde + 999);
       if (error) throw error;
       filas.push(...data);
       if (data.length < 1000) break;
+    }
+    // nombres de los álbumes aparte (fotos y albums se enlazan de dos maneras y no se pueden anidar)
+    const ids = [...new Set(filas.map((c) => c.foto?.album_id).filter(Boolean))];
+    const nombres = new Map();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data } = await sb.from('albums').select('id, nombre').in('id', ids.slice(i, i + 100));
+      (data || []).forEach((a) => nombres.set(a.id, a.nombre));
     }
     const porId = new Map();
     for (const c of filas) {
       if (!c.foto) continue;
       const tam = (c.w || 0) * (c.h || 0);
       const ya = porId.get(c.foto.id);
-      if (!ya || ya.tam < tam) porId.set(c.foto.id, { ...c.foto, album: c.foto.album?.nombre || '', tam });
+      if (!ya || ya.tam < tam) porId.set(c.foto.id, { ...c.foto, album: nombres.get(c.foto.album_id) || '', tam });
     }
     return [...porId.values()].sort((a, b) => (a.tomada_en || '').localeCompare(b.tomada_en || ''));
   }
 
   // Quién más sale en cada foto (para «con Lucía y Pablo»)
   async function acompanantes(fotoIds, personaId) {
+    // personas y caras se enlazan de dos maneras, así que los nombres se piden aparte
     const res = new Map();
+    const { data: personas } = await sb.from('personas').select('id, nombre');
+    const nombre = new Map((personas || []).map((p) => [p.id, p.nombre]));
     for (let i = 0; i < fotoIds.length; i += 100) {
-      const { data } = await sb.from('caras').select('foto_id, persona_id, persona:personas(nombre)')
+      const { data } = await sb.from('caras').select('foto_id, persona_id')
         .in('foto_id', fotoIds.slice(i, i + 100)).eq('confirmada', true).not('persona_id', 'is', null);
       for (const c of data || []) {
-        if (c.persona_id === personaId || !c.persona?.nombre) continue;
+        const n = nombre.get(c.persona_id);
+        if (c.persona_id === personaId || !n) continue;
         if (!res.has(c.foto_id)) res.set(c.foto_id, []);
-        if (!res.get(c.foto_id).includes(c.persona.nombre)) res.get(c.foto_id).push(c.persona.nombre);
+        if (!res.get(c.foto_id).includes(n)) res.get(c.foto_id).push(n);
       }
     }
     return res;
