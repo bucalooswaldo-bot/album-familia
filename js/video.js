@@ -2,7 +2,7 @@
 // Se graba en el propio navegador (MediaRecorder) a partir de un lienzo: MP4 donde se puede
 // (iPhone, Chrome reciente) y WebM en el resto.
 import { PageFlip } from './vendor/page-flip.module.js';
-import { crearMusica } from './musica.js?v=33';
+import { crearMusica } from './musica.js?v=34';
 
 const ANCHO = 1280, ALTO = 720;
 
