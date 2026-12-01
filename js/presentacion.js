@@ -1,6 +1,6 @@
 // Presentación de un álbum: las fotos pasan solas, con transiciones, el efecto Ken Burns
 // (la foto se mueve y se acerca despacio) y música. También se puede guardar como vídeo.
-import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica } from './musica.js?v=32';
+import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica } from './musica.js?v=33';
 
 const TRANSICIONES = { fundido: 'Fundido', deslizar: 'Deslizar', acercar: 'Acercar', azar: 'Variadas', ninguna: 'Sin transición' };
 const VELOCIDADES = [[3, 'Rápida'], [5, 'Normal'], [7, 'Lenta']];
@@ -17,7 +17,7 @@ const CUBO_COMPARTIDOS = 'compartidos';
 const DIEZ_AÑOS = 10 * 365 * 24 * 3600;
 
 // sb y ventana pueden faltar en la página pública (ver.html), que solo usa empezar()
-export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsFirmadas, mantenerDespierto, bucket = 'fotos' }) {
+export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsFirmadas, mantenerDespierto, bucket = 'fotos', enOrden, pedirEnOrden }) {
   let cancionPropia = null;
 
   function leerPrefs() {
@@ -29,8 +29,9 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
   async function fotosDelAlbum(album) {
     const fotos = [];
     for (let desde = 0; ; desde += 1000) {
-      const { data, error } = await sb.from(album.mio ? 'fotos_de_mis_albumes' : 'fotos').select('id, ruta_media, ruta_mini, tomada_en, ancho, alto')
-        .eq(album.mio ? 'mi_album_id' : 'album_id', album.id).order('tomada_en', { ascending: true, nullsFirst: false }).range(desde, desde + 999);
+      // en el orden del álbum (el elegido a mano o, si no, por fecha)
+      const { data, error } = await pedirEnOrden((o) => enOrden(sb.from(album.mio ? 'fotos_de_mis_albumes' : 'fotos').select('id, ruta_media, ruta_mini, tomada_en, ancho, alto')
+        .eq(album.mio ? 'mi_album_id' : 'album_id', album.id), o).range(desde, desde + 999));
       if (error) throw error;
       fotos.push(...data);
       if (data.length < 1000) return fotos;
@@ -39,7 +40,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
 
   // ---------- Diálogo de opciones ----------
   async function abrir(album) {
-    const { formatoVideo } = await import('./video.js?v=32');
+    const { formatoVideo } = await import('./video.js?v=33');
     const puedeGrabar = !!formatoVideo();
     const p = leerPrefs();
     const n = album.num_fotos || 0;
@@ -71,7 +72,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
         <p class="nota" style="margin:12px 0 6px;font-weight:600">Movimiento</p>
         <div class="chips-años">${chips([['si', '✨ Fotos que se mueven y se acercan'], ['no', 'Quietas']], 'k')}</div>
         <p class="nota" style="margin:12px 0 6px;font-weight:600">Velocidad y orden</p>
-        <div class="chips-años">${chips(VELOCIDADES, 's')}${chips([['fecha', 'Por fecha'], ['azar', 'Al azar']], 'o')}</div>
+        <div class="chips-años">${chips(VELOCIDADES, 's')}${chips([['fecha', 'En su orden'], ['azar', 'Al azar']], 'o')}</div>
         <p class="nota" id="p-dur"></p>
         ${sb ? '<button class="btn" id="p-compartir" style="margin-top:8px;width:100%">🔗 Compartir por enlace (WhatsApp…)</button>' : ''}`,
       acciones: [
@@ -251,7 +252,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
     // grabadora
     let grabadora = null, trozos = [], formato = null;
     if (grabar) {
-      const { formatoVideo } = await import('./video.js?v=32');
+      const { formatoVideo } = await import('./video.js?v=33');
       formato = formatoVideo();
       const flujo = lienzo.captureStream(30);
       if (musica) destino.stream.getAudioTracks().forEach((t) => flujo.addTrack(t));
