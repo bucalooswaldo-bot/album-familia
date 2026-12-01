@@ -343,3 +343,33 @@ img { display: block; }
 }
 .barra-orden .txt-orden { font-size: .88rem; color: var(--texto-suave); white-space: nowrap; }
 @media (max-width: 560px) { .barra-orden .txt-orden { display: none; } }
+
+/* Calendario de Adviento (preparar en la app) */
+.adv-intro { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 16px 18px; margin-bottom: 18px; border-radius: var(--radio); color: #fff8ec;
+  background: radial-gradient(circle at 12% 20%, rgba(255,255,255,.18) 1.5px, transparent 2.5px) 0 0 / 22px 22px, linear-gradient(135deg, #8e2323, #1f5c3f); box-shadow: var(--sombra); }
+.adv-intro-txt { flex: 1; min-width: 240px; }
+.adv-intro p { margin: 0 0 6px; font-size: .95rem; }
+.adv-intro .btn.primario { background: #f3c969; border-color: #f3c969; color: #3a2405; }
+.adv-cals { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.adv-cal { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: var(--radio); background: var(--superficie); border: 1px solid var(--borde); color: inherit; text-decoration: none; }
+.adv-cal-foto { position: relative; width: 64px; height: 64px; flex: none; border-radius: 10px; overflow: hidden; background: #c8302f; }
+.adv-cal-foto img { width: 100%; height: 100%; object-fit: cover; }
+.adv-cal-lazo { position: absolute; left: 50%; top: -3px; width: 34px; transform: translateX(-50%); color: #f3c969; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+.adv-cal-txt { min-width: 0; } .adv-cal-txt b { display: block; } .adv-cal-txt small { color: var(--texto-suave); }
+.adv-dias { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); }
+.adv-dia { display: flex; flex-direction: column; text-align: left; padding: 0; border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; background: var(--superficie); cursor: pointer; color: inherit; box-shadow: var(--sombra); }
+.adv-dia:hover { border-color: var(--acento); }
+.adv-dia-foto { position: relative; aspect-ratio: 4 / 3; background: var(--superficie-2); display: grid; place-items: center; }
+.adv-dia-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.adv-dia-num { position: absolute; left: 8px; top: 8px; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; background: #c8302f; color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.adv-dia-txt { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+.adv-dia-frase { font-weight: 600; font-size: .86rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.adv-dia-txt small { color: var(--texto-suave); font-size: .8rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.adv-sin { font-size: 2.4rem; } .adv-sin.grande { font-size: 4rem; text-align: center; padding: 20px; background: var(--superficie-2); border-radius: 10px; }
+.adv-area { font: inherit; color: inherit; min-height: 0; resize: vertical; padding-top: 10px; padding-bottom: 10px; font-size: .95rem; line-height: 1.35; }
+.adv-personas { margin: 8px 0; max-height: 50vh; overflow: auto; }
+.adv-personas .persona { border: 0; background: none; cursor: pointer; padding: 4px; border-radius: 12px; }
+.adv-personas .persona:hover { background: var(--superficie-2); }
+.miniatura.adv-usada { outline: 3px solid #c8302f; outline-offset: -3px; opacity: .7; }
+.selector.adv-selector { z-index: 65; }
+.adv-personas .circulo { display: block; } .adv-personas small { display: block; }

@@ -1,0 +1,128 @@
+/* Calendario de Adviento compartido (adviento.html): noche de invierno, nieve, luces y regalos */
+@font-face { font-family: "Great Vibes"; font-weight: 400; font-display: swap; src: url(../js/vendor/fuentes/great-vibes-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Dancing Script"; font-weight: 600; font-display: swap; src: url(../js/vendor/fuentes/dancing-script-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Playfair Display"; font-weight: 700; font-display: swap; src: url(../js/vendor/fuentes/playfair-display-latin-700-normal.woff2) format("woff2"); }
+
+body.adviento {
+  --oro: #f3c969; --oro-2: #d9a441; --rojo: #c8302f; --verde: #1f7a4d; --nieve: #f7f4ee;
+  min-height: 100vh; color: var(--nieve);
+  background: radial-gradient(ellipse at 50% -10%, #24476b 0%, #10263c 45%, #08131f 100%) fixed #08131f;
+  overflow-x: hidden;
+}
+#nieve { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+#adv { position: relative; z-index: 1; }
+
+/* Guirnalda de luces */
+.luces { position: relative; z-index: 2; height: 46px; pointer-events: none; }
+.luces svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.luces .cable { fill: none; stroke: #0d1a14; stroke-width: 2; }
+.luces .bombilla { transform-box: fill-box; transform-origin: 50% 0; animation: brilla 2.4s ease-in-out infinite; }
+@keyframes brilla { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px currentColor); } 50% { opacity: .45; filter: none; } }
+
+/* Cabecera */
+.adv-cab { text-align: center; padding: 4px 16px 10px; }
+.adv-pre { text-transform: uppercase; letter-spacing: .2em; font-size: .74rem; color: var(--oro); margin: 6px 0 0; }
+.adv-cab h1 { font-family: "Great Vibes", "Dancing Script", Georgia, serif; font-weight: 400; font-size: clamp(2.6rem, 11vw, 4.6rem); line-height: 1.05; margin: 2px 0 0;
+  color: var(--oro); text-shadow: 0 2px 18px rgba(243, 201, 105, .35); }
+.adv-de { margin: 2px 0 0; opacity: .85; font-family: "Dancing Script", Georgia, serif; font-size: 1.25rem; }
+.adv-hoy { display: inline-block; margin: 14px auto 0; padding: 8px 16px; border-radius: 999px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(243, 201, 105, .35); font-size: .95rem; }
+.adv-prueba { margin: 12px auto 0; max-width: 560px; background: #f3c969; color: #2b1d05; border-radius: 12px; padding: 8px 12px; font-size: .85rem; }
+
+/* Las 24 casillas: regalos envueltos */
+.casillas {
+  --col: 4;
+  display: grid; grid-template-columns: repeat(var(--col), 1fr); grid-auto-rows: 1fr; grid-auto-flow: dense;
+  gap: 10px; max-width: 980px; margin: 18px auto 0; padding: 0 14px;
+}
+@media (min-width: 720px) { .casillas { --col: 7; gap: 14px; } }
+.puerta {
+  --papel: var(--rojo); --cinta: var(--oro);
+  position: relative; aspect-ratio: 1; border: 0; padding: 0; cursor: pointer; border-radius: 10px; overflow: hidden;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 6px), var(--cinta) calc(50% - 6px), var(--cinta) calc(50% + 6px), transparent calc(50% + 6px)),
+    linear-gradient(0deg, transparent calc(50% - 6px), var(--cinta) calc(50% - 6px), var(--cinta) calc(50% + 6px), transparent calc(50% + 6px)),
+    var(--estampado, none), var(--papel);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), inset 0 -10px 20px rgba(0, 0, 0, .18), 0 6px 16px rgba(0, 0, 0, .35);
+  transition: transform .2s;
+  color: inherit; -webkit-tap-highlight-color: transparent;
+}
+.puerta.ancha { grid-column: span 2; aspect-ratio: auto; }
+.puerta.grande { grid-column: span 2; grid-row: span 2; aspect-ratio: auto; }
+.puerta:hover { transform: translateY(-2px) rotate(-1deg); }
+.puerta.c0 { --papel: #c8302f; --cinta: #f3c969; --estampado: radial-gradient(circle at 25% 25%, rgba(255,255,255,.16) 2px, transparent 3px) 0 0 / 18px 18px; }
+.puerta.c1 { --papel: #1f7a4d; --cinta: #e9e2d0; --estampado: repeating-linear-gradient(45deg, rgba(255,255,255,.07) 0 8px, transparent 8px 16px); }
+.puerta.c2 { --papel: #d9a441; --cinta: #b3221f; --estampado: radial-gradient(circle at 50% 50%, rgba(255,255,255,.22) 1.5px, transparent 2.5px) 0 0 / 14px 14px; }
+.puerta.c3 { --papel: #f3ece0; --cinta: #c8302f; --estampado: repeating-linear-gradient(-45deg, rgba(200,48,47,.13) 0 6px, transparent 6px 14px); }
+.puerta.c4 { --papel: #1f4e79; --cinta: #f3ece0; --estampado: radial-gradient(circle at 30% 30%, rgba(255,255,255,.25) 1px, transparent 2px) 0 0 / 12px 12px; }
+.puerta.c5 { --papel: #7a1f2b; --cinta: #f3c969; --estampado: repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 4px, transparent 4px 12px); }
+.puerta .lazo { position: absolute; left: 50%; top: 50%; width: 46%; max-width: 72px; transform: translate(-50%, -62%); color: var(--cinta); filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
+.puerta .lazo svg { width: 100%; display: block; }
+.puerta .num {
+  position: absolute; right: 7%; bottom: 7%; min-width: 2em; padding: 2px 6px; border-radius: 8px;
+  background: rgba(255, 255, 255, .92); color: #7a1f2b; font: 700 clamp(1rem, 4.6vw, 1.5rem)/1.15 "Playfair Display", Georgia, serif; text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+}
+.puerta.grande .num { font-size: clamp(1.6rem, 8vw, 2.6rem); }
+.puerta .candado { position: absolute; left: 7%; top: 6%; font-size: .9rem; opacity: .8; }
+.puerta.futuro { filter: saturate(.75) brightness(.82); }
+.puerta.hoy { animation: late 1.8s ease-in-out infinite; z-index: 1; }
+.puerta.hoy::after { content: "¡Hoy!"; position: absolute; left: 6%; top: 6%; background: var(--oro); color: #3a2405; font-weight: 800; font-size: .72rem; padding: 2px 8px; border-radius: 999px; }
+@keyframes late { 0%, 100% { box-shadow: 0 0 0 0 rgba(243,201,105,.0), 0 6px 16px rgba(0,0,0,.35); transform: scale(1); } 50% { box-shadow: 0 0 0 6px rgba(243,201,105,.35), 0 0 30px rgba(243,201,105,.6); transform: scale(1.03); } }
+.puerta.abierta { background: #000 center / cover no-repeat; background-image: var(--foto); }
+.puerta.abierta::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgba(0,0,0,.45)); }
+.puerta.abierta .num { background: rgba(255, 255, 255, .85); }
+.puerta.tiembla { animation: tiembla .5s; }
+@keyframes tiembla { 20% { transform: rotate(-6deg); } 40% { transform: rotate(5deg); } 60% { transform: rotate(-3deg); } 80% { transform: rotate(2deg); } }
+
+.adv-pie { text-align: center; padding: 26px 16px calc(40px + var(--seguro-abajo)); }
+.adv-pie small { display: block; margin-top: 18px; opacity: .55; }
+body.adviento .btn.oro { background: linear-gradient(#f7d886, #d9a441); border: 0; color: #3a2405; font-size: 1.05rem; padding: 0 24px; min-height: 48px; box-shadow: 0 6px 20px rgba(217,164,65,.35); }
+
+/* Al abrir una casilla: el regalo se desenvuelve */
+.abrir { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(4, 10, 18, .82); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); overflow-y: auto; }
+.regalo { position: absolute; left: 50%; top: 50%; width: 170px; height: 150px; margin: -60px 0 0 -85px; animation: llega .5s cubic-bezier(.2,1.4,.4,1) both, menea .6s .5s ease-in-out 2; }
+.regalo .caja { position: absolute; left: 8px; right: 8px; bottom: 0; height: 110px; border-radius: 6px;
+  background: linear-gradient(90deg, transparent 43%, var(--oro) 43% 57%, transparent 57%), radial-gradient(circle at 30% 30%, rgba(255,255,255,.16) 2px, transparent 3px) 0 0 / 16px 16px, var(--rojo);
+  box-shadow: inset 0 -16px 24px rgba(0,0,0,.25); }
+.regalo .tapa { position: absolute; left: 0; right: 0; top: 18px; height: 30px; border-radius: 6px; z-index: 1;
+  background: linear-gradient(90deg, transparent 43%, var(--oro) 43% 57%, transparent 57%), #d63a38; box-shadow: 0 4px 8px rgba(0,0,0,.3); }
+.regalo .tapa svg { position: absolute; left: 50%; bottom: 22px; width: 92px; transform: translateX(-50%); color: var(--oro); filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+.abrir.abre .tapa { animation: vuela .8s cubic-bezier(.3,.1,.4,1) forwards; }
+.abrir.abre .caja { animation: baja .9s .35s ease-in forwards; }
+@keyframes llega { from { transform: scale(.2) translateY(60px); opacity: 0; } }
+@keyframes menea { 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
+@keyframes vuela { 30% { transform: translateY(-40px) rotate(-8deg); } 100% { transform: translate(140px, -340px) rotate(70deg); opacity: 0; } }
+@keyframes baja { to { transform: translateY(120px) scale(.8); opacity: 0; } }
+.chispa { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; border-radius: 2px; pointer-events: none; animation: chispa 1.3s cubic-bezier(.1,.6,.3,1) forwards; }
+.chispa.estrella { width: auto; height: auto; background: none !important; font-size: 16px; }
+@keyframes chispa { from { transform: translate(-50%, -50%) scale(.4); opacity: 1; } to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)) scale(1); opacity: 0; } }
+
+.tarjeta-dia {
+  position: relative; width: 100%; max-width: 420px; margin: auto; text-align: center; color: #2b2420;
+  background: linear-gradient(#fffdf8, #f6efe2); border-radius: 18px; padding: 16px 16px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  opacity: 0; transform: translateY(60px) scale(.6);
+}
+.abrir.listo .tarjeta-dia { animation: sale .7s cubic-bezier(.2,1.3,.4,1) forwards; }
+.abrir.ya .tarjeta-dia { opacity: 1; transform: none; }
+@keyframes sale { to { opacity: 1; transform: none; } }
+.tarjeta-dia::before { content: ""; position: absolute; inset: 6px; border: 1.5px dashed rgba(200,48,47,.35); border-radius: 13px; pointer-events: none; }
+.td-fecha { font: 700 .8rem/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .16em; color: var(--rojo); margin: 4px 0 10px; }
+.td-foto { background: #fff; padding: 8px 8px 8px; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.18); transform: rotate(-1.5deg); cursor: zoom-in; }
+.td-foto img { width: 100%; max-height: 46vh; object-fit: cover; border-radius: 2px; background: #eee; }
+.td-frase { font-family: "Dancing Script", Georgia, serif; font-weight: 600; font-size: 1.55rem; line-height: 1.2; margin: 16px 6px 8px; color: #7a1f2b; }
+.td-recuerdo { font-size: .92rem; color: #6f645c; margin: 0 6px 6px; font-style: italic; }
+.td-botones { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+.td-botones .btn { background: #fff; color: #2b2420; border-color: #e5dccf; }
+.td-botones .btn.primario { background: var(--rojo); border-color: var(--rojo); color: #fff; }
+.td-cerrar { position: absolute; right: 8px; top: 8px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(0,0,0,.06); cursor: pointer; font-size: 1rem; color: #2b2420; }
+.foto-grande { position: fixed; inset: 0; z-index: 55; background: #000; display: grid; place-items: center; cursor: zoom-out; }
+.foto-grande img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+.adv-vacio { min-height: 70vh; display: grid; place-items: center; text-align: center; padding: 24px; }
+.adv-vacio h1 { font-size: 1.3rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .puerta.hoy, .luces .bombilla { animation: none; }
+  .regalo, .abrir.abre .tapa, .abrir.abre .caja { animation-duration: .01s !important; animation-delay: 0s !important; }
+}
+body.adviento .aviso { border-radius: 16px; text-align: center; background: #fffaf0; color: #2b1d05; }

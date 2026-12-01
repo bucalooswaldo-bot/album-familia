@@ -172,6 +172,7 @@ async function enrutar() {
   if (ruta === 'caras') return (await caras()).pintarCaras();
   if (ruta === 'persona' && id) return (await caras()).pintarPersona(id);
   if (ruta === 'libro' || ruta.startsWith('libro?')) return (await fotolibro()).pintar();
+  if (ruta === 'adviento') return id ? (await adviento()).pintarEditor(id) : (await adviento()).pintarLista();
   return pintarAlbumes();
 }
 
@@ -296,6 +297,7 @@ async function pintarAlbumes(mis = false) {
         <button class="btn" id="nuevo">${I.mas} Nueva carpeta</button>`}
         <a class="btn" href="#/caras">${I.persona} Caras</a>
         <a class="btn" href="#/libro">${I.libro} Fotolibro</a>
+        <a class="btn" href="#/adviento">🎄 Adviento</a>
       </div>
       <div id="lista"><div class="cargando-pagina"><div class="spinner"></div></div></div>
     </main>`;
@@ -1552,7 +1554,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=33');
+    const m = await import('./caras.js?v=34');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
@@ -1562,10 +1564,20 @@ async function caras() {
 let modLibro = null;
 async function fotolibro() {
   if (!modLibro) {
-    const m = await import('./fotolibro.js?v=33');
+    const m = await import('./fotolibro.js?v=34');
     modLibro = m.crearFotolibro({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto });
   }
   return modLibro;
+}
+
+// ---------- Calendario de Adviento (se carga solo cuando hace falta) ----------
+let modAdviento = null;
+async function adviento() {
+  if (!modAdviento) {
+    const m = await import('./adviento.js?v=34');
+    modAdviento = m.crearAdviento({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, BUCKET, yo });
+  }
+  return modAdviento;
 }
 
 // ---------- Presentación de un álbum (se carga solo cuando hace falta) ----------
@@ -1578,7 +1590,7 @@ async function verPresentacion(soloElegidas = false) {
   const elegidas = soloElegidas || vista.seleccion.size ? vista.fotos.filter((f) => vista.seleccion.has(f.id)) : null;
   if (soloElegidas && !elegidas.length) return aviso('Toca las fotos que quieras ver en la presentación');
   if (!modPresentacion) {
-    const m = await import('./presentacion.js?v=33');
+    const m = await import('./presentacion.js?v=34');
     modPresentacion = m.crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsFirmadas, mantenerDespierto, bucket: BUCKET, enOrden, pedirEnOrden });
   }
   if (elegidas?.length) {
