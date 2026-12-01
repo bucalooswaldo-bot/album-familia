@@ -328,3 +328,18 @@ img { display: block; }
   .barra-seleccion .txt { display: none; }
   .barra-seleccion { gap: 6px; }
 }
+
+/* Cambiar el orden arrastrando */
+.rejilla.ordenando { margin-bottom: 96px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+@media (min-width: 700px) { .rejilla.ordenando { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
+.ordenando .separador-fecha { display: none; }
+.ordenando .miniatura { cursor: grab; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.ordenando .miniatura img { -webkit-user-drag: none; pointer-events: none; }
+.ordenando .miniatura.arrastrando { outline: 2px dashed var(--acento); outline-offset: -2px; }
+.ordenando .miniatura.arrastrando img { opacity: .25; }
+.miniatura.fantasma {
+  position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; cursor: grabbing;
+  box-shadow: 0 10px 28px rgba(0,0,0,.35); border-radius: 8px; transition: none;
+}
+.barra-orden .txt-orden { font-size: .88rem; color: var(--texto-suave); white-space: nowrap; }
+@media (max-width: 560px) { .barra-orden .txt-orden { display: none; } }

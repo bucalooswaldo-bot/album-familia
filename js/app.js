@@ -25,6 +25,22 @@ function rangoFechas(desde, hasta) {
   return `${a.getFullYear()}–${b.getFullYear()}`;
 }
 
+// ---------- Orden de las fotos ----------
+// Cada foto puede tener un puesto elegido a mano (columna «orden»); si no, va por fecha.
+// Si aún no se ha pegado el SQL del orden, la app sigue funcionando por fecha.
+let hayOrden = true;
+const faltaOrden = (e) => /orden|ordenar_/i.test(e?.message || '') && /does not exist|42703|42883|PGRST202|schema cache|could not find/i.test(`${e?.message} ${e?.code}`);
+function enOrden(q, conOrden = hayOrden) {
+  if (conOrden) q = q.order('orden', { ascending: true, nullsFirst: false });
+  return q.order('tomada_en', { ascending: true, nullsFirst: false }).order('nombre_archivo', { ascending: true }).order('id');
+}
+// hacer(conOrden) devuelve la consulta; si falta la columna, se repite sin ella
+async function pedirEnOrden(hacer) {
+  const r = await hacer(hayOrden);
+  if (r.error && hayOrden && faltaOrden(r.error)) { hayOrden = false; return hacer(false); }
+  return r;
+}
+
 const I = {
   atras: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
   mas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -37,6 +53,7 @@ const I = {
   der: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
   bajar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
   papelera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  ordenar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>',
   estrella: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
   persona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
   ampliar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
@@ -368,8 +385,7 @@ function activarHojear(lista, repintar) {
         muestrasAlbum.set(a.id, null);
         const filas = [];
         for (let desde = 0; ; desde += 1000) {
-          const { data } = await sb.from('fotos').select('id, ruta_mini').eq('album_id', a.id)
-            .order('tomada_en', { ascending: true, nullsFirst: false }).order('nombre_archivo').range(desde, desde + 999);
+          const { data } = await pedirEnOrden((o) => enOrden(sb.from('fotos').select('id, ruta_mini').eq('album_id', a.id), o).range(desde, desde + 999));
           if (!data) break;
           filas.push(...data);
           if (data.length < 1000) break;
@@ -444,6 +460,7 @@ async function pintarAlbum(id, mio = false) {
         <button class="btn primario" id="anadir">${I.subir} Añadir fotos</button>
         <button class="btn" id="seleccionar">Seleccionar</button>
         <button class="btn" id="presentacion">▶ Presentación</button>
+        ${album.num_fotos > 1 ? `<button class="btn" id="ordenar" title="Cambiar el orden de las fotos arrastrándolas">${I.ordenar} Ordenar</button>` : ''}
       </div>
       <div class="rejilla" id="rejilla"></div>
       <div id="centinela" style="height:1px"></div>
@@ -460,6 +477,7 @@ async function pintarAlbum(id, mio = false) {
     </div>`;
 
   $('#seleccionar').onclick = () => modoSeleccion(!vista.seleccionando);
+  if ($('#ordenar')) $('#ordenar').onclick = modoOrdenar;
   $('#sel-cancelar').onclick = () => modoSeleccion(false);
   $('#menu-album').onclick = menuAlbum;
   $('#presentacion').onclick = () => verPresentacion();
@@ -481,7 +499,7 @@ async function pintarAlbum(id, mio = false) {
 
   $('#rejilla').addEventListener('click', (e) => {
     const m = e.target.closest('.miniatura');
-    if (!m) return;
+    if (!m || vista.ordenando) return;
     const i = +m.dataset.i;
     if (vista.seleccionando) {
       const fid = vista.fotos[i].id;
@@ -513,12 +531,10 @@ async function cargarMasFotos() {
   if (!v || v.cargando || !v.hayMas) return;
   v.cargando = true;
   const desde = v.fotos.length;
-  const { data, error } = await sb.from(v.mio ? 'fotos_de_mis_albumes' : 'fotos')
-    .select('id, nombre_archivo, ruta_original, ruta_media, ruta_mini, tomada_en, ancho, alto, caras_analizadas')
-    .eq(v.mio ? 'mi_album_id' : 'album_id', v.album.id)
-    .order('tomada_en', { ascending: true, nullsFirst: false })
-    .order('nombre_archivo', { ascending: true })
-    .range(desde, desde + TAM_PAGINA - 1);
+  const { data, error } = await pedirEnOrden((o) => enOrden(sb.from(v.mio ? 'fotos_de_mis_albumes' : 'fotos')
+    .select(`id, nombre_archivo, ruta_original, ruta_media, ruta_mini, tomada_en, ancho, alto, caras_analizadas${o ? ', orden' : ''}`)
+    .eq(v.mio ? 'mi_album_id' : 'album_id', v.album.id), o)
+    .range(desde, desde + TAM_PAGINA - 1));
   if (v !== vista) return;
   v.cargando = false;
   if (error) { aviso('No se pudieron cargar más fotos'); return; }
@@ -527,8 +543,9 @@ async function cargarMasFotos() {
   const rejilla = $('#rejilla');
   if (!rejilla) return;
   const trozos = [];
+  if (!desde) v.aMano = data[0]?.orden != null; // ordenado a mano: sin separadores de mes
   data.forEach((f, k) => {
-    if (f.tomada_en) {
+    if (f.tomada_en && !v.aMano) {
       const mes = mesAnio(new Date(f.tomada_en));
       if (mes !== v.mesAnterior) { trozos.push(`<div class="separador-fecha">${mes}</div>`); v.mesAnterior = mes; }
     }
@@ -554,6 +571,153 @@ function modoSeleccion(activo) {
   $('#barra-sel').hidden = !activo;
   $('#n-sel').textContent = '0';
   $('#seleccionar').textContent = activo ? 'Terminar' : 'Seleccionar';
+}
+
+// ---------- Cambiar el orden arrastrando las fotos (dedo o ratón) ----------
+async function modoOrdenar() {
+  const v = vista;
+  if (v.seleccionando) modoSeleccion(false);
+  aviso('Cargando todas las fotos…', 60000);
+  while (v.hayMas && v === vista) {
+    if (v.cargando) await new Promise((r) => setTimeout(r, 120));
+    else await cargarMasFotos();
+  }
+  if (v !== vista) return;
+  if (!hayOrden) {
+    aviso('Falta un paso en Supabase para poder guardar el orden', 6000);
+    return;
+  }
+  const tactil = !matchMedia('(hover: hover)').matches;
+  aviso(tactil ? 'Mantén el dedo sobre una foto y arrástrala' : 'Arrastra las fotos con el ratón', 4000);
+  v.ordenando = true; v.cambiado = false; v.porFecha = false;
+  const rejilla = $('#rejilla');
+  rejilla.classList.add('ordenando');
+  $('main .barra').hidden = true;
+  app.insertAdjacentHTML('beforeend', `<div class="barra-seleccion barra-orden" id="barra-orden">
+      <span class="txt-orden">${tactil ? 'Mantén pulsada y arrastra' : 'Arrastra las fotos'}</span>
+      <button class="btn" id="ord-fecha" title="Volver a ponerlas por fecha">Por fecha</button>
+      <button class="btn" id="ord-cancelar">Cancelar</button>
+      <button class="btn primario" id="ord-guardar">Guardar</button>
+    </div>`);
+  const salir = () => pintarAlbum(v.album.id, v.mio);
+  $('#ord-cancelar').onclick = salir;
+  $('#ord-fecha').onclick = () => {
+    const clave = (f) => `${f.tomada_en || '9'}\u0000${f.nombre_archivo}`;
+    [...rejilla.querySelectorAll('.miniatura')]
+      .sort((a, b) => clave(v.fotos[a.dataset.i]).localeCompare(clave(v.fotos[b.dataset.i])))
+      .forEach((m) => rejilla.appendChild(m));
+    v.cambiado = true; v.porFecha = true;
+    aviso('Puestas por fecha. Pulsa Guardar para dejarlo así.');
+  };
+  $('#ord-guardar').onclick = async () => {
+    if (!v.cambiado) return salir();
+    const ids = [...rejilla.querySelectorAll('.miniatura')].map((m) => v.fotos[m.dataset.i].id);
+    $('#ord-guardar').disabled = true;
+    aviso('Guardando el orden…', 60000);
+    const { error } = await sb.rpc(v.mio ? 'ordenar_mi_album' : 'ordenar_carpeta', { p_album: v.album.id, p_ids: v.porFecha ? [] : ids });
+    if (error) {
+      $('#ord-guardar').disabled = false;
+      return aviso(faltaOrden(error) ? 'Falta un paso en Supabase para poder guardar el orden' : 'No se pudo guardar el orden. Vuelve a intentarlo.', 6000);
+    }
+    muestrasAlbum.delete(v.album.id);
+    aviso(v.porFecha ? 'Vuelven a ir por fecha' : 'Orden guardado');
+    salir();
+  };
+  activarArrastre(rejilla, () => { v.cambiado = true; v.porFecha = false; });
+}
+
+function activarArrastre(rejilla, alCambiar) {
+  let arr = null;    // foto que se está arrastrando
+  let espera = null; // dedo o ratón pulsado, aún sin arrastrar
+  const coger = (m, x, y) => {
+    const r = m.getBoundingClientRect();
+    const f = m.cloneNode(true);
+    f.classList.add('fantasma');
+    f.style.width = r.width + 'px'; f.style.height = r.height + 'px';
+    document.body.appendChild(f);
+    m.classList.add('arrastrando');
+    arr = { m, f, dx: x - r.left, dy: y - r.top, x, y, raf: 0, movida: false };
+    try { navigator.vibrate?.(15); } catch {}
+    mover(x, y);
+    arr.raf = requestAnimationFrame(desplazar);
+  };
+  const mover = (x, y) => {
+    arr.x = x; arr.y = y;
+    arr.f.style.transform = `translate(${x - arr.dx}px, ${y - arr.dy}px) scale(1.08)`;
+    const debajo = document.elementFromPoint(x, y);
+    const bajo = debajo?.closest?.('.miniatura');
+    let ref;
+    if (bajo && rejilla.contains(bajo)) {
+      if (bajo === arr.m) return;
+      const r = bajo.getBoundingClientRect();
+      ref = x < r.left + r.width / 2 ? bajo : bajo.nextElementSibling;
+    } else {
+      // en el hueco tras la última foto: al final
+      const ult = rejilla.lastElementChild;
+      const r = ult?.getBoundingClientRect();
+      if (!r || !(y > r.bottom || (y > r.top && x > r.right)) || !rejilla.contains(debajo)) return;
+      ref = null;
+    }
+    if (ref === arr.m || ref === arr.m.nextElementSibling) return;
+    rejilla.insertBefore(arr.m, ref);
+    arr.movida = true;
+  };
+  // si el dedo o el ratón se acercan al borde de la pantalla, la página se desplaza
+  const desplazar = () => {
+    if (!arr) return;
+    const arriba = 90, abajo = innerHeight - 120;
+    let vel = 0;
+    if (arr.y < arriba) vel = -Math.min(22, (arriba - arr.y) / 3);
+    else if (arr.y > abajo) vel = Math.min(22, (arr.y - abajo) / 3);
+    if (vel) { scrollBy(0, vel); mover(arr.x, arr.y); }
+    arr.raf = requestAnimationFrame(desplazar);
+  };
+  const soltar = () => {
+    if (espera?.t) clearTimeout(espera.t);
+    espera = null;
+    if (!arr) return;
+    cancelAnimationFrame(arr.raf);
+    arr.f.remove();
+    arr.m.classList.remove('arrastrando');
+    if (arr.movida) alCambiar();
+    arr = null;
+  };
+
+  // ratón (y lápiz)
+  rejilla.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    const m = e.target.closest('.miniatura');
+    if (!m) return;
+    e.preventDefault();
+    espera = { m, x: e.clientX, y: e.clientY };
+    const mov = (ev) => {
+      if (arr) return mover(ev.clientX, ev.clientY);
+      if (espera && Math.hypot(ev.clientX - espera.x, ev.clientY - espera.y) > 4) coger(espera.m, ev.clientX, ev.clientY);
+    };
+    const fin = () => { removeEventListener('pointermove', mov); removeEventListener('pointerup', fin); removeEventListener('pointercancel', fin); soltar(); };
+    addEventListener('pointermove', mov);
+    addEventListener('pointerup', fin);
+    addEventListener('pointercancel', fin);
+  });
+
+  // dedo: mantener pulsado un momento y arrastrar; si se mueve enseguida, la página se desplaza
+  rejilla.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1) return soltar();
+    const m = e.target.closest('.miniatura');
+    if (!m) return;
+    const t = e.touches[0];
+    espera = { m, x: t.clientX, y: t.clientY };
+    espera.t = setTimeout(() => { if (espera) { const { m: mm, x, y } = espera; espera = null; coger(mm, x, y); } }, 300);
+  }, { passive: true });
+  rejilla.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (arr) { e.preventDefault(); mover(t.clientX, t.clientY); return; }
+    if (espera && Math.hypot(t.clientX - espera.x, t.clientY - espera.y) > 10) { clearTimeout(espera.t); espera = null; }
+  }, { passive: false });
+  rejilla.addEventListener('touchend', soltar);
+  rejilla.addEventListener('touchcancel', soltar);
+  rejilla.addEventListener('contextmenu', (e) => e.preventDefault());
+  rejilla.addEventListener('dragstart', (e) => e.preventDefault());
 }
 
 async function borrarFotos(fotos) {
@@ -650,7 +814,7 @@ async function moverSeleccion() {
   if (!destino) return;
   let fallos = 0;
   for (let i = 0; i < ids.length; i += 200) {
-    const { error } = await sb.from('fotos').update({ album_id: destino }).in('id', ids.slice(i, i + 200));
+    const { error } = await sb.from('fotos').update(hayOrden ? { album_id: destino, orden: null } : { album_id: destino }).in('id', ids.slice(i, i + 200));
     if (error) fallos++;
   }
   // quitar la portada si se ha movido
@@ -1388,7 +1552,7 @@ async function pintarFamilia() {
 let modCaras = null;
 async function caras() {
   if (!modCaras) {
-    const m = await import('./caras.js?v=32');
+    const m = await import('./caras.js?v=33');
     modCaras = m.crearCaras({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, BUCKET, app, mantenerDespierto, fechaLarga });
   }
   return modCaras;
@@ -1398,7 +1562,7 @@ async function caras() {
 let modLibro = null;
 async function fotolibro() {
   if (!modLibro) {
-    const m = await import('./fotolibro.js?v=32');
+    const m = await import('./fotolibro.js?v=33');
     modLibro = m.crearFotolibro({ sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto });
   }
   return modLibro;
@@ -1414,12 +1578,13 @@ async function verPresentacion(soloElegidas = false) {
   const elegidas = soloElegidas || vista.seleccion.size ? vista.fotos.filter((f) => vista.seleccion.has(f.id)) : null;
   if (soloElegidas && !elegidas.length) return aviso('Toca las fotos que quieras ver en la presentación');
   if (!modPresentacion) {
-    const m = await import('./presentacion.js?v=32');
-    modPresentacion = m.crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsFirmadas, mantenerDespierto, bucket: BUCKET });
+    const m = await import('./presentacion.js?v=33');
+    modPresentacion = m.crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsFirmadas, mantenerDespierto, bucket: BUCKET, enOrden, pedirEnOrden });
   }
   if (elegidas?.length) {
-    const orden = [...elegidas].sort((x, y) => (x.tomada_en || '9').localeCompare(y.tomada_en || '9'));
-    const fechas = orden[0].tomada_en ? rangoFechas(orden[0].tomada_en, orden.filter((f) => f.tomada_en).at(-1).tomada_en) : '';
+    const orden = elegidas; // en el mismo orden que en el álbum
+    const conFecha = orden.map((f) => f.tomada_en).filter(Boolean).sort();
+    const fechas = conFecha.length ? rangoFechas(conFecha[0], conFecha.at(-1)) : '';
     return modPresentacion.abrir({ id: a.id, nombre: a.nombre, num_fotos: orden.length, fechas, fotos: orden, seleccion: true });
   }
   modPresentacion.abrir({ id: a.id, nombre: a.nombre, num_fotos: a.num_fotos, fechas: a.desde ? rangoFechas(a.desde, a.hasta) : '', mio: vista.mio });
@@ -1554,8 +1719,7 @@ async function anadirDeCarpetas() {
     cuerpo.innerHTML = '<div class="cargando-pagina"><div class="spinner"></div></div>';
     const fotos = [];
     for (let desde = 0; ; desde += 1000) {
-      const { data, error } = await sb.from('fotos').select('id, ruta_mini, tomada_en').eq('album_id', a.id)
-        .order('tomada_en', { ascending: true, nullsFirst: false }).order('nombre_archivo').range(desde, desde + 999);
+      const { data, error } = await pedirEnOrden((o) => enOrden(sb.from('fotos').select('id, ruta_mini, tomada_en').eq('album_id', a.id), o).range(desde, desde + 999));
       if (error || yoTurno !== turno) break;
       fotos.push(...data);
       if (data.length < 1000) break;

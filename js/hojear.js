@@ -6,7 +6,7 @@
 //  - Móvil tumbado u ordenador: el libro abierto; en el móvil ocupa toda la pantalla
 //    y los textos y botones se esconden para no tapar nada.
 import { PageFlip } from './vendor/page-flip.module.js';
-import { crearMusica } from './musica.js?v=32';
+import { crearMusica } from './musica.js?v=33';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONO = {
