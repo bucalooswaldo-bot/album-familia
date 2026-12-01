@@ -3,7 +3,8 @@
 // (el almacén «adviento» no entrega la foto ni la frase de un día que aún no ha llegado en España).
 import { createClient } from './vendor/supabase.js';
 import { CONFIG } from './config.js';
-import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, diasEntre, LAZO, ordenCasillas } from './adviento-comun.js?v=35';
+import { DIBUJOS, PAPEL } from './adviento-dibujos.js?v=36';
+import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, diasEntre, LAZO, ordenCasillas } from './adviento-comun.js?v=36';
 
 const $ = (s, el = document) => el.querySelector(s);
 const raiz = $('#adv');
@@ -106,8 +107,8 @@ function pintar() {
       ${orden.map((d, i) => {
         const e = estado(d);
         const tam = d === 24 ? ' grande' : d === 6 ? ' ancha' : '';
-        return `<button class="puerta c${(d * 7 + i) % 6} ${e}${tam}" data-d="${d}" aria-label="Día ${d}${e === 'futuro' ? ', todavía cerrado' : ''}">
-          ${e === 'abierta' ? '' : `<span class="lazo">${LAZO}</span>`}
+        return `<button class="puerta p-${PAPEL[d - 1]} ${e}${tam}" data-d="${d}" aria-label="Día ${d}${e === 'futuro' ? ', todavía cerrado' : ''}">
+          ${e === 'abierta' ? '' : `<span class="dibujo">${DIBUJOS[d - 1]}</span>`}
           ${e === 'futuro' ? '<span class="candado">🔒</span>' : ''}
           <span class="num">${d}</span></button>`;
       }).join('')}
@@ -170,7 +171,7 @@ async function abrir(d, conAnimacion) {
   capa.insertAdjacentHTML('beforeend', `
     <article class="tarjeta-dia" role="dialog" aria-label="Día ${d}">
       <button class="td-cerrar" aria-label="Cerrar">✕</button>
-      <p class="td-fecha">${MESES_DIC(d)}</p>
+      <p class="td-fecha"><span class="td-dibujo">${DIBUJOS[d - 1]}</span>${MESES_DIC(d)}</p>
       ${dia.foto ? `<div class="td-foto"><img src="${dia.foto}" alt="Foto del ${MESES_DIC(d)}"></div>` : `<div style="font-size:4rem;margin:10px 0">🎄</div>`}
       ${dia.frase ? `<p class="td-frase">${esc(dia.frase)}</p>` : ''}
       ${dia.recuerdo ? `<p class="td-recuerdo">${esc(dia.recuerdo)}</p>` : ''}
@@ -197,7 +198,7 @@ async function abrir(d, conAnimacion) {
     const b = raiz.querySelector(`.puerta[data-d="${d}"]`);
     if (b) {
       b.className = b.className.replace(/\b(hoy|pasado)\b/, 'abierta');
-      b.querySelector('.lazo')?.remove();
+      b.querySelector('.dibujo')?.remove();
       if (dia.foto) b.style.setProperty('--foto', `url("${dia.foto}")`);
     }
     if (d === DIAS || raiz.querySelector('.adv-hoy')) {
@@ -263,7 +264,7 @@ async function verTodas() {
     try { const dia = await cargarDia(d); if (dia.foto) fotos.push({ ruta_media: dia.foto }); } catch {}
   }
   if (!fotos.length) return aviso('Aún no hay fotos para ver');
-  const { crearPresentacion } = await import('./presentacion.js?v=35');
+  const { crearPresentacion } = await import('./presentacion.js?v=36');
   let despierto = null;
   const pres = crearPresentacion({
     esc, I: { cerrar: '✕', bajar: '' }, aviso,

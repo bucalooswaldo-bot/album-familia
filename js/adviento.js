@@ -1,7 +1,7 @@
 // Calendario de Adviento: eliges a una persona por su cara y la app monta 24 casillas
 // (1–24 de diciembre) con fotos suyas, una frase bonita y un «¿Te acuerdas?».
 // Se comparte por enlace (WhatsApp) y cada casilla solo se abre en su día (adviento.html).
-import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, LAZO } from './adviento-comun.js?v=35';
+import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, LAZO } from './adviento-comun.js?v=36';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
