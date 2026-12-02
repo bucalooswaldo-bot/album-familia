@@ -118,3 +118,17 @@ body.adviento .btn.oro { background: linear-gradient(#f7d886, #d9a441); border: 
 }
 body.adviento .aviso { border-radius: 16px; text-align: center; background: #fffaf0; color: #2b1d05; }
 .td-fecha { display: flex; align-items: center; justify-content: center; gap: 8px; } .td-dibujo { width: 34px; height: 34px; display: inline-block; } .td-dibujo svg { width: 100%; height: 100%; }
+
+/* Celebraciones al abrir una casilla (js/adviento-fiesta.js) */
+.fiesta-lienzo { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 60; }
+.fiesta-grito { position: fixed; left: 50%; top: 22%; z-index: 61; transform: translate(-50%, -50%); font: 400 clamp(3rem, 16vw, 6rem)/1 "Great Vibes", "Dancing Script", Georgia, serif; color: var(--oro); text-shadow: 0 0 30px rgba(243,201,105,.6), 0 3px 0 #7a4a12; pointer-events: none; white-space: nowrap; animation: grito 1.8s cubic-bezier(.2,1.5,.4,1) forwards; }
+@keyframes grito { 0% { transform: translate(-50%, -50%) scale(.2) rotate(-12deg); opacity: 0; } 25% { transform: translate(-50%, -50%) scale(1.1) rotate(3deg); opacity: 1; } 40% { transform: translate(-50%, -50%) scale(1) rotate(0); } 80% { opacity: 1; } 100% { transform: translate(-50%, -80%) scale(1); opacity: 0; } }
+.fiesta-trineo { position: fixed; z-index: 61; top: 14%; left: 0; width: 300px; pointer-events: none; animation: cruza 3.4s cubic-bezier(.4,.1,.5,.9) forwards; }
+.fiesta-trineo svg { width: 100%; height: auto; }
+@keyframes cruza { from { transform: translate(-320px, 60px) rotate(-6deg); } 50% { transform: translate(calc(50vw - 150px), 0) rotate(-2deg); } to { transform: translate(calc(100vw + 40px), -50px) rotate(-8deg); } }
+.fiesta-jojo { position: fixed; z-index: 61; top: 9%; left: 50%; transform: translateX(-50%); font: 600 2rem "Dancing Script", Georgia, serif; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.5); animation: grito 2.6s .5s both; pointer-events: none; }
+.tarjeta-dia .td-progreso { margin: 12px auto 0; display: flex; gap: 3px; justify-content: center; flex-wrap: wrap; max-width: 330px; }
+.tarjeta-dia .td-progreso i { width: 9px; height: 9px; border-radius: 3px; background: #e5dccf; }
+.tarjeta-dia .td-progreso i.si { background: #c8312f; } .tarjeta-dia .td-progreso i.hoy { background: #f3c969; box-shadow: 0 0 0 2px #d9a441; }
+.tarjeta-dia .td-llevas { font-size: .8rem; color: #6f645c; margin: 6px 0 0; }
+@media (prefers-reduced-motion: reduce) { .fiesta-trineo, .fiesta-grito { animation-duration: .01s !important; animation-delay: 0s !important; } }
