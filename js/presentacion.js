@@ -1,6 +1,6 @@
 // Presentación de un álbum: las fotos pasan solas, con transiciones, el efecto Ken Burns
 // (la foto se mueve y se acerca despacio) y música. También se puede guardar como vídeo.
-import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica } from './musica.js?v=36';
+import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica } from './musica.js?v=37';
 
 const TRANSICIONES = { fundido: 'Fundido', deslizar: 'Deslizar', acercar: 'Acercar', azar: 'Variadas', ninguna: 'Sin transición' };
 const VELOCIDADES = [[3, 'Rápida'], [5, 'Normal'], [7, 'Lenta']];
@@ -40,7 +40,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
 
   // ---------- Diálogo de opciones ----------
   async function abrir(album) {
-    const { formatoVideo } = await import('./video.js?v=36');
+    const { formatoVideo } = await import('./video.js?v=37');
     const puedeGrabar = !!formatoVideo();
     const p = leerPrefs();
     const n = album.num_fotos || 0;
@@ -252,7 +252,7 @@ export function crearPresentacion({ sb, esc, I, aviso, ventana, confirmar, urlsF
     // grabadora
     let grabadora = null, trozos = [], formato = null;
     if (grabar) {
-      const { formatoVideo } = await import('./video.js?v=36');
+      const { formatoVideo } = await import('./video.js?v=37');
       formato = formatoVideo();
       const flujo = lienzo.captureStream(30);
       if (musica) destino.stream.getAudioTracks().forEach((t) => flujo.addTrack(t));

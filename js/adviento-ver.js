@@ -3,8 +3,9 @@
 // (el almacén «adviento» no entrega la foto ni la frase de un día que aún no ha llegado en España).
 import { createClient } from './vendor/supabase.js';
 import { CONFIG } from './config.js';
-import { DIBUJOS, PAPEL } from './adviento-dibujos.js?v=36';
-import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, diasEntre, LAZO, ordenCasillas } from './adviento-comun.js?v=36';
+import { DIBUJOS, PAPEL } from './adviento-dibujos.js?v=37';
+import { celebrar } from './adviento-fiesta.js?v=37';
+import { CUBO_ADVIENTO, DIAS, hoyEnEspana, claveDia, diasEntre, LAZO, ordenCasillas } from './adviento-comun.js?v=37';
 
 const $ = (s, el = document) => el.querySelector(s);
 const raiz = $('#adv');
@@ -163,6 +164,7 @@ async function abrir(d, conAnimacion) {
     campanas();
     capa.classList.add('abre');
     chispas(capa);
+    celebrar(d, { ac });
     await new Promise((r) => setTimeout(r, 450));
   } else {
     try { dia = await carga; } catch { dia = null; }
@@ -171,10 +173,11 @@ async function abrir(d, conAnimacion) {
   capa.insertAdjacentHTML('beforeend', `
     <article class="tarjeta-dia" role="dialog" aria-label="Día ${d}">
       <button class="td-cerrar" aria-label="Cerrar">✕</button>
-      <p class="td-fecha"><span class="td-dibujo">${DIBUJOS[d - 1]}</span>${MESES_DIC(d)}</p>
+      <p class="td-fecha"><span class="td-dibujo">${DIBUJOS[d === DIAS ? 0 : d - 1]}</span>${MESES_DIC(d)}</p>
       ${dia.foto ? `<div class="td-foto"><img src="${dia.foto}" alt="Foto del ${MESES_DIC(d)}"></div>` : `<div style="font-size:4rem;margin:10px 0">🎄</div>`}
       ${dia.frase ? `<p class="td-frase">${esc(dia.frase)}</p>` : ''}
       ${dia.recuerdo ? `<p class="td-recuerdo">${esc(dia.recuerdo)}</p>` : ''}
+      ${progreso(d)}
       <div class="td-botones">
         ${d === DIAS ? '<button class="btn primario" data-a="todas">🎬 Ver todas con música</button>' : ''}
         <button class="btn ${d === DIAS ? '' : 'primario'}" data-a="cerrar">Cerrar</button>
@@ -206,6 +209,14 @@ async function abrir(d, conAnimacion) {
       if (d === DIAS && !$('#ver-todas')) { pintar(); }
     }
   }
+}
+
+// Barrita «Llevas 5 de 24»: las casillas ya abiertas, con la de ahora resaltada
+function progreso(d) {
+  const ya = new Set([...abiertas, d]);
+  const n = ya.size;
+  const texto = n >= DIAS ? '¡Las 24 abiertas! 🎉' : `Llevas ${n} de ${DIAS}${d < DIAS ? ` · quedan ${DIAS - d} ${DIAS - d === 1 ? 'día' : 'días'} para Nochebuena` : ''}`;
+  return `<div class="td-progreso" aria-hidden="true">${Array.from({ length: DIAS }, (_, i) => `<i class="${i + 1 === d ? 'hoy' : ya.has(i + 1) ? 'si' : ''}"></i>`).join('')}</div><p class="td-llevas">${texto}</p>`;
 }
 
 // El servidor no ha dado la casilla: o no es el día (en España) o no hay conexión
@@ -264,7 +275,7 @@ async function verTodas() {
     try { const dia = await cargarDia(d); if (dia.foto) fotos.push({ ruta_media: dia.foto }); } catch {}
   }
   if (!fotos.length) return aviso('Aún no hay fotos para ver');
-  const { crearPresentacion } = await import('./presentacion.js?v=36');
+  const { crearPresentacion } = await import('./presentacion.js?v=37');
   let despierto = null;
   const pres = crearPresentacion({
     esc, I: { cerrar: '✕', bajar: '' }, aviso,
