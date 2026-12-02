@@ -4,8 +4,8 @@
 // Todo se hace en el navegador; el libro se guarda en este dispositivo.
 
 import { CONFIG } from './config.js';
-import { hojear } from './hojear.js?v=37';
-import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica, musicaDelTema } from './musica.js?v=37';
+import { hojear } from './hojear.js?v=38';
+import { MUSICAS_APP, CANCIONES_PIXABAY, crearMusica, musicaDelTema } from './musica.js?v=38';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const may = (t) => t ? t[0].toUpperCase() + t.slice(1) : t;
@@ -209,7 +209,7 @@ export function crearFotolibro(ctx) {
   const { sb, $, esc, plural, I, aviso, ventana, confirmar, pedirTexto, urlsFirmadas, app, mantenerDespierto } = ctx;
   if (!document.querySelector('link[data-fotolibro]')) {
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=37'; l.dataset.fotolibro = '1';
+    l.rel = 'stylesheet'; l.href = 'css/fotolibro.css?v=38'; l.dataset.fotolibro = '1';
     document.head.appendChild(l);
   }
   const ICONO_LIBRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M8 7h7"/></svg>';
@@ -1098,7 +1098,7 @@ export function crearFotolibro(ctx) {
 
   async function dialogoVideo() {
     const { libro } = ed;
-    const { formatoVideo } = await import('./video.js?v=37');
+    const { formatoVideo } = await import('./video.js?v=38');
     const puedeGrabar = !!formatoVideo();
     let estilo = libro.musica || musicaDelTema(libro.tema), segundos = libro.segundos || 3.5;
     const chips = (lista) => lista.map(([k, v]) => `<button class="chip-año" data-m="${k}">${esc(v)}</button>`).join('');
@@ -1171,7 +1171,7 @@ export function crearFotolibro(ctx) {
 
   async function grabarVideo(ac) {
     const { libro } = ed;
-    const { hacerVideo } = await import('./video.js?v=37');
+    const { hacerVideo } = await import('./video.js?v=38');
     const m = musicaLibro(libro);
     const control = { parar: false };
     const capa = document.createElement('div');
